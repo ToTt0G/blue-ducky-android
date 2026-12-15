@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- BlueDucky logo concept 5: Bill B -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="BlueDucky logo concept 5: Bill B">
+  <rect width="512" height="512" rx="116" fill="#0C0E11"/>
+  <defs>
+    <mask id="mbf5" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="#fff"/>
+      <path d="M318 172H392A24 24 0 0 1 392 220H318Z" fill="#000" stroke="#000" stroke-width="24" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <path d="M164 112H246A84 84 0 0 1 318 239A94 94 0 0 1 258 412H164A28 28 0 0 1 136 384V140A28 28 0 0 1 164 112ZM226 190a24 24 0 1 0 48 0a24 24 0 1 0 -48 0ZM210 300H292A18 18 0 0 1 292 336H210A18 18 0 0 1 210 300Z" fill="#FFC24B" fill-rule="evenodd" mask="url(#mbf5)"/>
+  <path d="M318 172H392A24 24 0 0 1 392 220H318Z" fill="#5BB8FF"/>
+</svg>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- BlueDucky logo concept 1: Horizon -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="BlueDucky logo concept 1: Horizon">
+  <rect width="512" height="512" rx="116" fill="#0C0E11"/>
+  <defs>
+    <mask id="hzf1" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="#fff"/>
+      <path d="M40 300H96C110 282 118 256 124 232C150 272 194 292 238 280C244 270 247 255 240 240A62 62 0 1 1 357 203L384 205A16 16 0 0 1 384 237L352 240C368 262 376 288 392 300H480V520H40Z" fill="none" stroke="#000" stroke-width="16" stroke-linejoin="round"/>
+      <circle cx="308" cy="198" r="12" fill="#000"/>
+    </mask>
+    <clipPath id="hcf1">
+      <circle cx="256" cy="256" r="168"/>
+    </clipPath>
+  </defs>
+  <g mask="url(#hzf1)">
+    <g clip-path="url(#hcf1)">
+      <rect width="512" height="512" fill="#5BB8FF"/>
+      <path d="M40 300H96C110 282 118 256 124 232C150 272 194 292 238 280C244 270 247 255 240 240A62 62 0 1 1 357 203L384 205A16 16 0 0 1 384 237L352 240C368 262 376 288 392 300H480V520H40Z" fill="#FFC24B"/>
+    </g>
+  </g>
+</svg>

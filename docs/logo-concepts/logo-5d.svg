@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- BlueDucky logo concept 5d: Rune Duck · Soft Signal -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="BlueDucky logo concept 5d: Rune Duck · Soft Signal">
+  <rect width="512" height="512" rx="116" fill="#5BB8FF"/>
+  <defs>
+    <mask id="rdf5d" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="#fff"/>
+      <path d="M312 154L392 161Q416 178 392 195L312 202Z" stroke="#000" stroke-width="26" stroke-linejoin="round" transform="translate(-12 0)"/>
+    </mask>
+  </defs>
+  <g mask="url(#rdf5d)">
+    <path d="M139 218L364 336L196 408L196 104L300 176L196 248" transform="translate(-12 0)" fill="none" stroke="#0C0E11" stroke-width="48" stroke-linejoin="round" stroke-linecap="round" stroke-miterlimit="8"/>
+  </g>
+  <path d="M312 154L392 161Q416 178 392 195L312 202Z" transform="translate(-12 0)" fill="#FFC24B"/>
+</svg>

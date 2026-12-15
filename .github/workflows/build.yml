@@ -1,78 +1,166 @@
-name: Build and Release APK
+name: CI and Release
 
 on:
   push:
     branches: [ "main" ]
+    tags: [ "v*" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  build:
+  test:
+    name: Test, lint and debug build
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # Required to fetch all commits
-          fetch-tags: true # Crucial for calculating previous version tags
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
-          cache: gradle
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-37.2" "build-tools;36.0.0"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Generate Gradle Wrapper
-        run: gradle wrapper --gradle-version 8.7
+      - name: Run unit tests, lint and debug build
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug --stacktrace
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --stacktrace
-
-      - name: Upload Debug APK Artifact
+      - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: BlueDucky-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
+          if-no-files-found: error
 
-      - name: Determine Next Version
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        id: versioning
+  release:
+    name: Signed release APK and GitHub Release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-37.2" "build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Resolve release version from tag
+        id: version
         run: |
-          # Default to v0.0.3 so the next increment is v0.0.4
-          LATEST_TAG=$(git describe --tags --match "v*" --abbrev=0 2>/dev/null || echo "v0.0.3")
-          
-          # Remove the 'v' prefix
-          VERSION=${LATEST_TAG#v}
-          
-          # Split semantic versioning (Major.Minor.Patch)
+          VERSION="${GITHUB_REF_NAME#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Release tag must look like vMAJOR.MINOR.PATCH (got ${GITHUB_REF_NAME})." >&2
+            exit 1
+          fi
           IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
-          PATCH=${PATCH:-0}
-          
-          # Increment patch version
-          NEXT_PATCH=$((PATCH + 1))
-          NEXT_TAG="v$MAJOR.$MINOR.$NEXT_PATCH"
-          
-          echo "tag=$NEXT_TAG" >> $GITHUB_OUTPUT
-          echo "version=$MAJOR.$MINOR.$NEXT_PATCH" >> $GITHUB_OUTPUT
+          VERSION_CODE=$((10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH))
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "versionCode=$VERSION_CODE" >> "$GITHUB_OUTPUT"
 
-      - name: Create GitHub Release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Build signed, minified release APK
+        env:
+          BLUEDUCKY_RELEASE_STORE_FILE: ${{ runner.temp }}/release.keystore
+          BLUEDUCKY_RELEASE_STORE_PASSWORD: ${{ secrets.BLUEDUCKY_RELEASE_STORE_PASSWORD }}
+          BLUEDUCKY_RELEASE_KEY_ALIAS: ${{ secrets.BLUEDUCKY_RELEASE_KEY_ALIAS }}
+          BLUEDUCKY_RELEASE_KEY_PASSWORD: ${{ secrets.BLUEDUCKY_RELEASE_KEY_PASSWORD }}
+          BLUEDUCKY_RELEASE_KEYSTORE_BASE64: ${{ secrets.BLUEDUCKY_RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$BLUEDUCKY_RELEASE_KEYSTORE_BASE64" ]; then
+            echo "Missing BLUEDUCKY_RELEASE_KEYSTORE_BASE64 repository secret." >&2
+            exit 1
+          fi
+          printf '%s' "$BLUEDUCKY_RELEASE_KEYSTORE_BASE64" | base64 -d > "$BLUEDUCKY_RELEASE_STORE_FILE"
+          ./gradlew assembleRelease \
+            -PversionName=${{ steps.version.outputs.version }} \
+            -PversionCode=${{ steps.version.outputs.versionCode }} \
+            --stacktrace
+
+      - name: Verify release APK signature
+        run: |
+          APKSIGNER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/36.0.0/apksigner"
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk
+
+      - name: Prepare release assets and checksum
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/app-release.apk
+          (cd dist && sha256sum app-release.apk > app-release.apk.sha256)
+          cat dist/app-release.apk.sha256
+
+      - name: Upload release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlueDucky-release-${{ steps.version.outputs.version }}
+          path: |
+            dist/app-release.apk
+            dist/app-release.apk.sha256
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.versioning.outputs.tag }}
-          name: "BlueDucky alpha ${{ steps.versioning.outputs.version }}"
-          body: "Automated release of BlueDucky version ${{ steps.versioning.outputs.version }}"
-          prerelease: true
-          files: app/build/outputs/apk/debug/app-debug.apk
+          tag_name: ${{ github.ref_name }}
+          name: "BlueDucky v${{ steps.version.outputs.version }}"
+          make_latest: true
+          prerelease: false
+          generate_release_notes: true
+          body: |
+            ## BlueDucky v${{ steps.version.outputs.version }} — NO ROOT REQUIRED
+
+            ### Highlights
+            - Minimal dark Compose UI with the custom Rune Duck adaptive launcher icon
+            - Hardened Bluetooth HID connection state machine: explicit Disconnect/Reconnect, remembered last host, clean host switching, watchdogs, Bluetooth off/on recovery
+            - Script Library (save/load/delete), inline validation, templates, built-in quick reference
+            - Expanded script engine: `REPEAT`, `STRING_DELAY`, `KEYCODE`/`INJECT`, `REM_BLOCK`, key aliases, numpad keys, Swedish dead-key handling
+            - Modern stack: Gradle 9.8.2, AGP 9.5.3, Kotlin 2.5.0, Compose BOM 2026.12.00, minSdk 28, targetSdk 36
+            - Signed, R8-minified release APK — no root, no USB dongle, no host-side software
+
+            ### Install
+            1. Download `app-release.apk` (verify with `app-release.apk.sha256`).
+            2. Allow "Install unknown apps" on your Android 9+ phone and install.
+            3. Open BlueDucky, tap **Enable keyboard**, and pair your host device.
+
+            **NO ROOT REQUIRED.** Requires a physical Android 9+ device with Bluetooth; emulators do not provide Bluetooth HID hardware.
+          files: |
+            dist/app-release.apk
+            dist/app-release.apk.sha256

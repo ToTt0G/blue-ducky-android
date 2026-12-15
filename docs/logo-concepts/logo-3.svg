@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- BlueDucky logo concept 3: Single Stroke -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="BlueDucky logo concept 3: Single Stroke">
+  <rect width="512" height="512" rx="116" fill="#0C0E11"/>
+  <g transform="translate(16 14)">
+    <path d="M64 352H330C386 352 420 322 416 284C413 254 394 232 362 222L400 222C418 222 418 196 400 196L357.4 188A58 58 0 1 0 245.5 215.8C240 248 214 272 172 274C134 276 108 262 96 240C88 270 100 330 140 352" fill="none" stroke="#FFC24B" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="312" cy="186" r="15" fill="#5BB8FF"/>
+  </g>
+</svg>

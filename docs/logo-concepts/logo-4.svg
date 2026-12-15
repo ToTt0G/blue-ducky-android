@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- BlueDucky logo concept 4: Keyset -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="BlueDucky logo concept 4: Keyset">
+  <rect width="512" height="512" rx="116" fill="#0C0E11"/>
+  <path d="M270 140H330A26 26 0 0 1 356 166V226A26 26 0 0 1 330 252H270A26 26 0 0 1 244 226V166A26 26 0 0 1 270 140ZM318 172H328A6 6 0 0 1 334 178V188A6 6 0 0 1 328 194H318A6 6 0 0 1 312 188V178A6 6 0 0 1 318 172Z" fill="#FFC24B" fill-rule="evenodd"/>
+  <path d="M124 264H388A28 28 0 0 1 416 292V348A28 28 0 0 1 388 376H124A28 28 0 0 1 96 348V292A28 28 0 0 1 124 264ZM112 196H136A16 16 0 0 1 152 212V236A16 16 0 0 1 136 252H112A16 16 0 0 1 96 236V212A16 16 0 0 1 112 196Z" fill="#FFC24B"/>
+  <path d="M384 196H408A16 16 0 0 1 424 212V236A16 16 0 0 1 408 252H384A16 16 0 0 1 368 236V212A16 16 0 0 1 384 196Z" fill="#5BB8FF"/>
+</svg>

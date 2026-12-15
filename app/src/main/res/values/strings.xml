@@ -4,7 +4,7 @@
     <string name="btn_load">Load Payload</string>
     <string name="btn_save">Save Payload</string>
     <string name="btn_execute">Execute</string>
-    <string name="hint_editor">Enter or paste DuckyScript here…\n\nExamples:\nSTRING Hello World\nENTER\nDELAY 500\nGUI r\n</string>
+    <string name="hint_editor">Enter a script here…\n\nExample:\nSTRING Hello World\nENTER\nDELAY 500\nGUI r</string>
     <string name="status_idle">Status: Idle</string>
     <string name="status_registered">Status: Registered</string>
     <string name="status_connected">Status: Connected</string>

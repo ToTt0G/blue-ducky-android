@@ -2,49 +2,43 @@ package com.example.blueducky
 
 import android.Manifest
 import android.bluetooth.BluetoothDevice
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
-import android.annotation.SuppressLint
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import com.example.blueducky.ui.theme.*
+import com.example.blueducky.ui.BlueDuckyActions
+import com.example.blueducky.ui.BlueDuckyApp
+import com.example.blueducky.ui.BlueDuckyUiState
+import com.example.blueducky.ui.ConnectionStatus
+import com.example.blueducky.ui.DeviceItem
+import com.example.blueducky.ui.LayoutOption
+import com.example.blueducky.ui.PlaybackStatus
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+
+private const val GITHUB_URL = "https://github.com/ToTt0G/blue-ducky-android"
 
 class MainActivity : ComponentActivity() {
 
@@ -52,484 +46,303 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent {
-            BlueDuckyTheme {
-                BlueDuckyApp(viewModel = viewModel)
-            }
+            BlueDuckyRoot(viewModel = viewModel)
         }
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Root composable
-// ─────────────────────────────────────────────────────────────────────────────
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BlueDuckyApp(viewModel: MainViewModel) {
+private fun BlueDuckyRoot(viewModel: MainViewModel) {
     val context = LocalContext.current
-    val scope   = rememberCoroutineScope()
+    val scope = rememberCoroutineScope()
 
     val connectionState by viewModel.connectionState.collectAsState()
-    val statusMessage   by viewModel.statusMessage.collectAsState()
-    val scriptText      by viewModel.scriptText.collectAsState()
-    val playbackState   by viewModel.playbackState.collectAsState()
-    val isExecuting     = playbackState != MainViewModel.PlaybackState.IDLE
-    val scannedDevices  by viewModel.scannedDevices.collectAsState()
+    val statusMessage by viewModel.statusMessage.collectAsState()
+    val scriptText by viewModel.scriptText.collectAsState()
+    val playbackState by viewModel.playbackState.collectAsState()
+    val scannedDevices by viewModel.scannedDevices.collectAsState()
+    val isScanning by viewModel.isScanning.collectAsState()
+    val interKeyDelayMs by viewModel.interKeyDelayMs.collectAsState()
+    val keyboardLayout by viewModel.keyboardLayout.collectAsState()
+    val lastHostName by viewModel.lastHostName.collectAsState()
+    val savedScripts by viewModel.savedScripts.collectAsState()
 
-    // ── Device picker dialog state ───────────────────────────────────────────
-    var showDevicePicker by remember { mutableStateOf(false) }
-    var pairedDevices    by remember { mutableStateOf<List<BluetoothDevice>>(emptyList()) }
+    fun registrationPermissions(): Array<String> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            arrayOf(Manifest.permission.BLUETOOTH_CONNECT)
+        } else {
+            arrayOf(Manifest.permission.BLUETOOTH, Manifest.permission.BLUETOOTH_ADMIN)
+        }
 
-    // ── Bluetooth permission launcher ────────────────────────────────────────
+    fun scanPermissions(): Array<String> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            arrayOf(
+                Manifest.permission.BLUETOOTH_CONNECT,
+                Manifest.permission.BLUETOOTH_SCAN
+            )
+        } else {
+            arrayOf(
+                Manifest.permission.BLUETOOTH,
+                Manifest.permission.BLUETOOTH_ADMIN,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            )
+        }
+
+    var pendingPermissionAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
-        val allGranted = results.values.all { it }
-        if (allGranted) {
-            viewModel.registerHid()
+        val action = pendingPermissionAction
+        pendingPermissionAction = null
+        if (results.values.all { it }) {
+            action?.invoke()
         } else {
-            Toast.makeText(context, "Bluetooth permissions are required.", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                context,
+                "Permission denied. Enable Bluetooth permissions in Settings → Apps → BlueDucky → Permissions.",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
-    // ── File open launcher (SAF) ─────────────────────────────────────────────
+    fun missingPermissions(permissions: Array<String>): List<String> = permissions.filter {
+        ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+    }
+
+    fun runWithPermissions(permissions: Array<String>, action: () -> Unit) {
+        val missing = missingPermissions(permissions)
+        if (missing.isEmpty()) {
+            action()
+        } else {
+            pendingPermissionAction = action
+            permissionLauncher.launch(missing.toTypedArray())
+        }
+    }
+
+    val latestScript by rememberUpdatedState(scriptText)
     val fileOpenLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
-        uri?.let {
-            try {
-                val text = context.contentResolver.openInputStream(it)
-                    ?.bufferedReader()?.readText() ?: ""
-                viewModel.onScriptTextChange(text)
-                Toast.makeText(context, "Payload loaded.", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                Toast.makeText(context, "Failed to open file: ${e.message}", Toast.LENGTH_LONG).show()
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val text = withContext(Dispatchers.IO) { readTextFile(context, uri) }
+                    viewModel.onScriptTextChange(text)
+                    Toast.makeText(context, "Script loaded.", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Failed to open file: ${e.message}", Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
 
-    // ── File save launcher (SAF — CreateDocument) ────────────────────────────
     val fileSaveLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain")
     ) { uri: Uri? ->
-        uri?.let {
-            try {
-                context.contentResolver.openOutputStream(it)?.bufferedWriter()?.use { writer ->
-                    writer.write(scriptText)
+        if (uri != null) {
+            val textToSave = latestScript
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { writeTextFile(context, uri, textToSave) }
+                    Toast.makeText(context, "Script saved.", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Failed to save file: ${e.message}", Toast.LENGTH_LONG).show()
                 }
-                Toast.makeText(context, "Payload saved.", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                Toast.makeText(context, "Failed to save file: ${e.message}", Toast.LENGTH_LONG).show()
             }
         }
     }
 
-    // ── Helper: request BT permissions if needed, then action ───────────────
-    fun requireBtPermissions(onGranted: () -> Unit) {
-        val needed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            listOf(
-                Manifest.permission.BLUETOOTH_CONNECT,
-                Manifest.permission.BLUETOOTH_SCAN,
-                Manifest.permission.BLUETOOTH_ADVERTISE,
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            )
-        } else {
-            listOf(
-                Manifest.permission.BLUETOOTH,
-                Manifest.permission.BLUETOOTH_ADMIN,
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            )
-        }
-        val missing = needed.filter {
-            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
-        }
-        if (missing.isEmpty()) onGranted() else permissionLauncher.launch(missing.toTypedArray())
-    }
-
-    // ── Execute pulse animation ──────────────────────────────────────────────
-    val executePulse by animateFloatAsState(
-        targetValue = if (isExecuting) 0.92f else 1f,
-        label = "execute_pulse"
-    )
-
-    // ── Auto-register on startup ──────────────────────────────────────────────
+    // Register automatically on startup only when permissions are already granted.
     LaunchedEffect(Unit) {
-        if (connectionState == HidConnectionState.IDLE) {
-            requireBtPermissions { viewModel.registerHid() }
+        if (missingPermissions(registrationPermissions()).isEmpty() && connectionState == HidConnectionState.IDLE) {
+            viewModel.registerHid()
         }
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "🦆 ",
-                            fontSize = 22.sp
-                        )
-                        Text(
-                            text = "BlueDucky",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp,
-                            color = DuckYellow
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = DuckSurface,
-                    titleContentColor = DuckOnSurface
-                )
-            )
+    fun findDevice(item: DeviceItem): BluetoothDevice? {
+        val candidates = buildList {
+            addAll(viewModel.getPairedDevices())
+            addAll(scannedDevices)
+        }
+        return candidates.firstOrNull { device ->
+            try {
+                device.address == item.address
+            } catch (_: SecurityException) {
+                false
+            }
+        }
+    }
+
+    val pairedDevices = remember(connectionState, statusMessage) {
+        viewModel.getPairedDevices()
+    }
+    val pairedItems = remember(pairedDevices, connectionState, statusMessage) {
+        pairedDevices.map { it.toDeviceItem() }
+            .filter { it.address.isNotBlank() }
+            .distinctBy { it.address }
+            .sortedBy { it.name.lowercase() }
+    }
+    val pairedAddresses = pairedItems.mapTo(HashSet()) { it.address }
+    val nearbyItems = remember(scannedDevices, pairedAddresses) {
+        scannedDevices.map { it.toDeviceItem() }
+            .filter { it.address.isNotBlank() && it.address !in pairedAddresses }
+            .distinctBy { it.address }
+            .sortedBy { it.name.lowercase() }
+    }
+
+    val uiState = BlueDuckyUiState(
+        connectionStatus = when (connectionState) {
+            HidConnectionState.IDLE -> ConnectionStatus.IDLE
+            HidConnectionState.REGISTERED -> ConnectionStatus.REGISTERED
+            HidConnectionState.CONNECTING -> ConnectionStatus.CONNECTING
+            HidConnectionState.CONNECTED -> ConnectionStatus.CONNECTED
+            HidConnectionState.DISCONNECTED -> ConnectionStatus.DISCONNECTED
+            HidConnectionState.ERROR -> ConnectionStatus.ERROR
         },
-        containerColor = DuckBackground
-    ) { paddingValues ->
+        statusMessage = statusMessage,
+        scriptText = scriptText,
+        playbackStatus = when (playbackState) {
+            MainViewModel.PlaybackState.IDLE -> PlaybackStatus.IDLE
+            MainViewModel.PlaybackState.RUNNING -> PlaybackStatus.RUNNING
+            MainViewModel.PlaybackState.PAUSED -> PlaybackStatus.PAUSED
+        },
+        isScanning = isScanning,
+        pairedDevices = pairedItems,
+        scannedDevices = nearbyItems,
+        interKeyDelayMs = interKeyDelayMs,
+        layout = when (keyboardLayout) {
+            KeyboardLayout.SWEDISH -> LayoutOption.SWEDISH
+            KeyboardLayout.US -> LayoutOption.US
+        },
+        lastHostName = lastHostName,
+        savedScripts = savedScripts
+    )
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+    val actions = object : BlueDuckyActions {
+        override fun onScriptTextChange(text: String) = viewModel.onScriptTextChange(text)
 
-            // ── Status card ──────────────────────────────────────────────────
-            StatusCard(state = connectionState, message = statusMessage)
+        override fun onRegisterClick() {
+            runWithPermissions(registrationPermissions()) { viewModel.registerHid() }
+        }
 
-            // ── Connect button ───────────────────────────────────────────────
-            Button(
-                onClick = {
-                    requireBtPermissions {
-                        if (connectionState == HidConnectionState.IDLE ||
-                            connectionState == HidConnectionState.ERROR
-                        ) {
-                            viewModel.registerHid()
-                        } else {
-                            // Already registered — show paired devices
-                            pairedDevices = viewModel.getPairedDevices()
-                            showDevicePicker = true
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = DuckYellow)
-            ) {
-                Icon(
-                    imageVector = if (connectionState == HidConnectionState.CONNECTED)
-                        Icons.Default.BluetoothConnected else Icons.Default.Bluetooth,
-                    contentDescription = null,
-                    tint = Color(0xFF1A1A00)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = when (connectionState) {
-                        HidConnectionState.IDLE, HidConnectionState.ERROR -> "Enable & Register Keyboard"
-                        HidConnectionState.REGISTERED  -> "Select Host Device"
-                        HidConnectionState.CONNECTED   -> "Connected — Change Device"
-                        HidConnectionState.DISCONNECTED -> "Reconnect"
-                    },
-                    color = Color(0xFF1A1A00),
-                    fontWeight = FontWeight.Bold
-                )
+        override fun onDeviceSelected(device: DeviceItem) {
+            val target = findDevice(device)
+            if (target == null) {
+                Toast.makeText(context, "Device not found. Scan again.", Toast.LENGTH_SHORT).show()
+                return
             }
+            runWithPermissions(registrationPermissions()) { viewModel.connectToDevice(target) }
+        }
 
-            // ── Editor card ──────────────────────────────────────────────────
-            EditorCard(
-                text          = scriptText,
-                onTextChange  = viewModel::onScriptTextChange,
-                onLoadClick   = { fileOpenLauncher.launch("text/*") },
-                onSaveClick   = { fileSaveLauncher.launch("payload.txt") },
-                modifier      = Modifier.weight(1f)
+        override fun onPairDevice(device: DeviceItem) {
+            val target = findDevice(device)
+            if (target == null) {
+                Toast.makeText(context, "Device not found. Scan again.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            runWithPermissions(registrationPermissions()) { viewModel.pairDevice(target) }
+        }
+
+        override fun onStartScan() {
+            runWithPermissions(scanPermissions()) { viewModel.startDiscovery() }
+        }
+
+        override fun onStopScan() = viewModel.stopDiscovery()
+
+        override fun onExecute() = viewModel.executePayload()
+
+        override fun onPause() = viewModel.pauseExecution()
+
+        override fun onStop() = viewModel.stopExecution()
+
+        override fun onDisconnect() = viewModel.disconnect()
+
+        override fun onReconnect() {
+            runWithPermissions(registrationPermissions()) { viewModel.reconnect() }
+        }
+
+        override fun onInterKeyDelayChange(ms: Long) = viewModel.setInterKeyDelay(ms)
+
+        override fun onLayoutChange(layout: LayoutOption) {
+            viewModel.setKeyboardLayout(
+                when (layout) {
+                    LayoutOption.SWEDISH -> KeyboardLayout.SWEDISH
+                    LayoutOption.US -> KeyboardLayout.US
+                }
             )
+        }
 
-            // ── Execute control ──────────────────────────────────────────────
-            AnimatedVisibility(
-                visible = connectionState == HidConnectionState.CONNECTED && playbackState == MainViewModel.PlaybackState.IDLE,
-                enter = expandVertically(),
-                exit = shrinkVertically()
-            ) {
-                Button(
-                    onClick = { viewModel.executePayload() },
-                    enabled = !isExecuting && connectionState == HidConnectionState.CONNECTED,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .graphicsLayer { scaleX = executePulse; scaleY = executePulse },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = DuckGreen,
-                        disabledContainerColor = DuckGreen.copy(alpha = 0.3f)
-                    )
-                ) {
-                    Icon(Icons.Default.Send, contentDescription = null, tint = Color(0xFF003314))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Execute Payload", color = Color(0xFF003314), fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                }
-            }
+        override fun onLoadFile() {
+            fileOpenLauncher.launch("text/*")
+        }
 
-            AnimatedVisibility(
-                visible = connectionState == HidConnectionState.CONNECTED && playbackState != MainViewModel.PlaybackState.IDLE,
-                enter = expandVertically(),
-                exit = shrinkVertically()
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    if (playbackState == MainViewModel.PlaybackState.RUNNING) {
-                        Button(
-                            onClick = { viewModel.pauseExecution() },
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = DuckYellow)
-                        ) {
-                            Text("Pause", color = Color(0xFF1A1A00), fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        }
-                    } else if (playbackState == MainViewModel.PlaybackState.PAUSED) {
-                        Button(
-                            onClick = { viewModel.executePayload() },
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = DuckGreen)
-                        ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color(0xFF003314))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Resume", color = Color(0xFF003314), fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        }
-                    }
+        override fun onSaveFile() {
+            fileSaveLauncher.launch("blueducky-script.txt")
+        }
 
-                    Button(
-                        onClick = { viewModel.stopExecution() },
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = DuckError)
-                    ) {
-                        Text("Stop", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    }
-                }
+        override fun onSaveScript(name: String) = viewModel.saveScript(name)
+
+        override fun onDeleteScript(id: String) = viewModel.deleteScript(id)
+
+        override fun onOpenGitHub() {
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL)))
+            } catch (e: Exception) {
+                Toast.makeText(context, "Could not open browser.", Toast.LENGTH_SHORT).show()
             }
         }
     }
 
-    // ── Device picker bottom sheet ───────────────────────────────────────────
-    if (showDevicePicker) {
-        DevicePickerDialog(
-            pairedDevices  = pairedDevices,
-            scannedDevices = scannedDevices.toList(),
-            onSelect = { device ->
-                viewModel.connectToDevice(device)
-                showDevicePicker = false
-            },
-            onScan = {
-                requireBtPermissions {
-                    viewModel.startDiscovery()
-                }
-            },
-            onDismiss = { showDevicePicker = false }
-        )
-    }
+    BlueDuckyApp(state = uiState, actions = actions)
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Status Card
-// ─────────────────────────────────────────────────────────────────────────────
-@Composable
-fun StatusCard(state: HidConnectionState, message: String) {
-    val (icon, tint, label) = when (state) {
-        HidConnectionState.IDLE         -> Triple(Icons.Default.BluetoothDisabled,  DuckOnSurface.copy(alpha = 0.5f), "Idle")
-        HidConnectionState.REGISTERED   -> Triple(Icons.Default.Bluetooth,          DuckYellow,  "Registered")
-        HidConnectionState.CONNECTED    -> Triple(Icons.Default.BluetoothConnected, DuckGreen,   "Connected")
-        HidConnectionState.DISCONNECTED -> Triple(Icons.Default.BluetoothDisabled,  DuckError,   "Disconnected")
-        HidConnectionState.ERROR        -> Triple(Icons.Default.Error,              DuckError,   "Error")
+private fun BluetoothDevice.toDeviceItem(): DeviceItem {
+    val address = try {
+        address
+    } catch (_: SecurityException) {
+        ""
     }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(DuckSurface)
-            .border(1.dp, tint.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(28.dp))
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text(label, color = tint, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            Text(message, color = DuckOnSurface.copy(alpha = 0.75f), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
+    val name = try {
+        name
+    } catch (_: SecurityException) {
+        null
     }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Editor Card
-// ─────────────────────────────────────────────────────────────────────────────
-@Composable
-fun EditorCard(
-    text: String,
-    onTextChange: (String) -> Unit,
-    onLoadClick: () -> Unit,
-    onSaveClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(DuckSurface)
-            .padding(12.dp)
-    ) {
-        // Toolbar row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                "DuckyScript Editor",
-                color = DuckOnSurface,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                IconButton(onClick = onLoadClick) {
-                    Icon(Icons.Default.FolderOpen, contentDescription = "Load", tint = DuckYellow)
-                }
-                IconButton(onClick = onSaveClick) {
-                    Icon(Icons.Default.Save, contentDescription = "Save", tint = DuckYellow)
-                }
-                IconButton(onClick = { 
-                    val converted = PayloadParser.rawTextToDuckyScript(text)
-                    onTextChange(converted)
-                }) {
-                    Icon(Icons.Default.TextFormat, contentDescription = "Convert Raw Text", tint = DuckYellow)
-                }
-                IconButton(onClick = { onTextChange("") }) {
-                    Icon(Icons.Default.Delete, contentDescription = "Clear", tint = DuckError)
-                }
-            }
-        }
-
-        HorizontalDivider(color = DuckOnSurface.copy(alpha = 0.1f), modifier = Modifier.padding(vertical = 6.dp))
-
-        // Scrollable text field
-        OutlinedTextField(
-            value = text,
-            onValueChange = onTextChange,
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
-            placeholder = {
-                Text(
-                    "Enter DuckyScript here…\n\nExample:\nSTRING Hello World\nENTER\nDELAY 500\nGUI r",
-                    color = DuckOnSurface.copy(alpha = 0.3f),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 13.sp
-                )
-            },
-            textStyle = LocalTextStyle.current.copy(
-                fontFamily = FontFamily.Monospace,
-                fontSize = 13.sp,
-                color = DuckOnSurface
-            ),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor   = DuckYellow,
-                unfocusedBorderColor = DuckOnSurface.copy(alpha = 0.2f),
-                cursorColor          = DuckYellow,
-                focusedContainerColor   = DuckSurface2,
-                unfocusedContainerColor = DuckSurface2
-            ),
-            shape = RoundedCornerShape(10.dp)
-        )
+    val bonded = try {
+        bondState == BluetoothDevice.BOND_BONDED
+    } catch (_: SecurityException) {
+        false
     }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Device Picker Dialog
-// ─────────────────────────────────────────────────────────────────────────────
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun DevicePickerDialog(
-    pairedDevices: List<BluetoothDevice>,
-    scannedDevices: List<BluetoothDevice>,
-    onSelect: (BluetoothDevice) -> Unit,
-    onScan: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor   = DuckSurface,
-        title = {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Select Host Device", color = DuckYellow, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                IconButton(onClick = onScan) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Scan", tint = DuckYellow)
-                }
-            }
-        },
-        text = {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (pairedDevices.isEmpty() && scannedDevices.isEmpty()) {
-                    item {
-                        Text(
-                            "No paired devices found.\n\n" +
-                            "Tap the refresh icon to scan for nearby devices.\n" +
-                            "On Windows, make sure Bluetooth settings are open and discoverable.",
-                            color = DuckOnSurface,
-                            fontSize = 14.sp
-                        )
-                    }
-                }
-                
-                if (pairedDevices.isNotEmpty()) {
-                    item {
-                        Text("Paired Devices", color = DuckOnSurface.copy(alpha = 0.5f), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
-                    }
-                    items(pairedDevices) { device ->
-                        DeviceItemRow(device = device, onSelect = onSelect, iconTint = DuckGreen)
-                    }
-                }
-                
-                if (scannedDevices.isNotEmpty()) {
-                    item {
-                        Text("Scanned Devices", color = DuckOnSurface.copy(alpha = 0.5f), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
-                    }
-                    items(scannedDevices) { device ->
-                        // Filter out empty name or randomly rotated MACs to keep list clean, optional but nice
-                        DeviceItemRow(device = device, onSelect = onSelect, iconTint = DuckYellow)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = DuckYellow)
-            }
-        }
+    return DeviceItem(
+        name = name?.takeIf { it.isNotBlank() } ?: address.ifBlank { "Unknown device" },
+        address = address,
+        bonded = bonded
     )
 }
 
-@Composable
-fun DeviceItemRow(device: BluetoothDevice, onSelect: (BluetoothDevice) -> Unit, iconTint: Color) {
-    @SuppressLint("MissingPermission")
-    val name = try { device.name ?: device.address } catch (_: SecurityException) { device.address }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(DuckSurface2)
-            .clickable { onSelect(device) }
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(Icons.Default.Devices, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(10.dp))
-        Column {
-            Text(name, color = DuckOnSurface, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-            Text(device.address, color = DuckOnSurface.copy(alpha = 0.5f), fontSize = 11.sp)
+private const val MAX_SCRIPT_FILE_CHARS = 512 * 1024
+
+private fun readTextFile(context: Context, uri: Uri): String {
+    val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Could not open file")
+    return input.bufferedReader().use { reader ->
+        val builder = StringBuilder()
+        val buffer = CharArray(8192)
+        var total = 0
+        while (true) {
+            val read = reader.read(buffer)
+            if (read < 0) break
+            total += read
+            if (total > MAX_SCRIPT_FILE_CHARS) {
+                throw IllegalArgumentException("File is too large (max 512 KB).")
+            }
+            builder.append(buffer, 0, read)
         }
+        builder.toString()
     }
+}
+
+private fun writeTextFile(context: Context, uri: Uri, text: String) {
+    val output = context.contentResolver.openOutputStream(uri) ?: throw IOException("Could not open file")
+    output.bufferedWriter().use { writer -> writer.write(text) }
 }
