@@ -1,0 +1,153 @@
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="kit.css"><script src="kit.js"></script>
+<style>
+body { width: 1000px; height: 560px; background: #08090B; position: relative; overflow: hidden; }
+.bg { position: absolute; inset: 0; background: radial-gradient(ellipse 50% 60% at 18% 50%, rgba(91,184,255,.10), transparent 70%), radial-gradient(ellipse 50% 60% at 72% 50%, rgba(89,227,154,.05), transparent 70%); }
+.desk { position: absolute; left: 418px; top: 34px; width: 556px; height: 492px; border-radius: 16px; background: #14171C; border: 1px solid #262C35; padding: 8px; box-shadow: 0 30px 80px rgba(0,0,0,.55); }
+.dscreen { position: relative; width: 100%; height: 100%; border-radius: 10px; overflow: hidden; background: linear-gradient(160deg, #10141A 0%, #0C0E11 60%, #0E1216 100%); }
+.dgrid { position: absolute; inset: 0; background-image: linear-gradient(#1A1F27 1px, transparent 1px), linear-gradient(90deg, #1A1F27 1px, transparent 1px); background-size: 28px 28px; opacity: .55; }
+.dlabel { position: absolute; left: 434px; top: 12px; font-size: 11px; font-weight: 600; letter-spacing: 1.4px; color: #7B8594; }
+.plabel { position: absolute; left: 30px; top: 12px; font-size: 11px; font-weight: 600; letter-spacing: 1.4px; color: #7B8594; }
+.task { position: absolute; left: 0; right: 0; bottom: 0; height: 34px; background: rgba(20,23,28,.92); border-top: 1px solid #262C35; display: flex; align-items: center; padding: 0 12px; gap: 8px; }
+.task .ic { width: 18px; height: 18px; border-radius: 5px; background: #262C35; }
+.task .ic.on { background: #2A4256; box-shadow: inset 0 -2px 0 #5BB8FF; }
+.task .kb { margin-left: auto; display: flex; align-items: center; gap: 7px; font-size: 11px; color: #8A94A3; }
+.task .kb i { width: 7px; height: 7px; border-radius: 50%; background: #3A414C; }
+.task .clk { font-size: 11px; color: #8A94A3; margin-left: 14px; }
+.wnd { position: absolute; background: #1B1F26; border: 1px solid #2E3540; border-radius: 10px; box-shadow: 0 18px 50px rgba(0,0,0,.5); overflow: hidden; transform-origin: 50% 60%; }
+.wnd .tb { height: 30px; display: flex; align-items: center; padding: 0 12px; font-size: 11.5px; color: #B9C1CC; background: #171A20; border-bottom: 1px solid #262C35; }
+.wnd .tb .x { margin-left: auto; display: flex; gap: 14px; color: #7B8594; font-size: 12px; }
+.wnd .menu { height: 26px; display: flex; align-items: center; gap: 16px; padding: 0 12px; font-size: 11px; color: #8A94A3; border-bottom: 1px solid #262C35; }
+.wnd .doc { padding: 14px 16px; font: 400 17px/27px Mono; color: #E7EBF0; white-space: pre; }
+.wnd .caret2 { display: inline-block; width: 2px; height: 20px; background: #5BB8FF; vertical-align: -4px; margin-left: 1px; }
+.run .body { padding: 14px 14px 12px; font-size: 11.5px; color: #8A94A3; }
+.run .field { margin-top: 8px; display: flex; align-items: center; gap: 8px; }
+.run .inp { flex: 1; height: 28px; border: 1px solid #5BB8FF; border-radius: 6px; background: #0C0E11; font: 400 13px/26px Mono; color: #E7EBF0; padding: 0 8px; white-space: pre; }
+.run .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.run .btns span { font-size: 11px; color: #B9C1CC; border: 1px solid #2E3540; border-radius: 6px; padding: 5px 14px; }
+.run .btns span.p { background: #2A4256; border-color: #5BB8FF; color: #E7EBF0; }
+.toast { position: absolute; right: 14px; bottom: 46px; background: #1B1F26; border: 1px solid #2E3540; border-radius: 10px; padding: 10px 14px; display: flex; gap: 10px; align-items: center; box-shadow: 0 12px 30px rgba(0,0,0,.4); }
+.toast .t1 { font-size: 12px; color: #E7EBF0; font-weight: 500; }
+.toast .t2 { font-size: 11px; color: #8A94A3; margin-top: 2px; }
+.chip { position: absolute; top: 300px; transform: translateX(-50%); font: 500 12px Mono; color: #E7EBF0; background: #14171C; border: 1px solid #2E3540; border-radius: 7px; padding: 5px 8px; white-space: nowrap; box-shadow: 0 0 0 3px rgba(91,184,255,.08); }
+</style></head>
+<body>
+<div class="bg"></div>
+<div class="phone" style="left:30px;top:15px"><div class="glass" id="glass"><div class="screen" id="scr"></div><div id="touch" style="position:absolute;inset:0;zoom:0.72"></div></div></div>
+<svg id="arcs" style="position:absolute;left:0;top:0" width="1000" height="560"></svg>
+<div class="desk" style="top:34px"><div class="dscreen"><div id="wins"></div>
+</div></div>
+<script>
+const Z = 0.72, H = 710;
+const scr = document.getElementById('scr'), glass = document.getElementById('glass');
+scr.style.zoom = Z; glass.style.width = 400 * Z + 'px'; glass.style.height = H * Z + 'px';
+const SCRIPT = 'GUI r\nDELAY 300\nSTRINGLN notepad\nDELAY 500\nSTRINGLN Hello from BlueDucky!\nSTRINGLN No root, no drivers.';
+const L1 = 'Hello from BlueDucky!', L2 = 'No root, no drivers.';
+const CPS = 0.075;
+// timeline (s)
+const T = { tapSel: 0.8, sheetUp: 1.0, tapRow: 1.75, sheetDown: 1.95, connected: 2.7, tapRun: 3.4, run: 3.5,
+  gui: 3.6, np0: 3.95, enter1: 4.6, npOpen: 4.75, l1: 5.25 };
+T.enter2 = T.l1 + L1.length * CPS + 0.05; T.l2 = T.enter2 + 0.15;
+const PAUSE_AT = 8; // chars of L2 typed before pause
+T.tapPause = T.l2 + PAUSE_AT * CPS - 0.05; T.paused = T.tapPause + 0.1;
+T.tapResume = T.paused + 1.15; T.resume = T.tapResume + 0.1;
+T.l2b = T.resume + 0.1; T.enter3 = T.l2b + (L2.length - PAUSE_AT) * CPS + 0.05; T.done = T.enter3 + 0.1;
+T.end = T.done + 1.9;
+window.DURATION = T.end + 0.45;
+
+function typed(str, t0, t) { return t < t0 ? '' : str.slice(0, Math.min(str.length, Math.floor((t - t0) / CPS) + 1)); }
+
+function state(t) {
+  const s = { H, script: SCRIPT, layout: 'US', t };
+  // connection
+  if (t < T.sheetDown) { s.conn = 'registered'; s.msg = 'Keyboard ready. Select a host device.'; }
+  else if (t < T.connected) { s.conn = 'connecting'; s.msg = 'Connecting to Workstation-PC…'; }
+  else { s.conn = 'connected'; s.msg = 'Connected to: Workstation-PC'; }
+  // device sheet
+  const dev = { type: 'devices', paired: [{ name: 'Workstation-PC', addr: '3C:22:FB:9A:41:07', bonded: true }], nearby: [] };
+  if (t >= T.sheetUp && t < T.sheetDown + 0.3) dev.vis = t < T.sheetDown ? easeOut((t - T.sheetUp) / 0.28) : 1 - easeInOut((t - T.sheetDown) / 0.28);
+  if (dev.vis > 0) s.sheet = dev;
+  // playback
+  s.play = 'idle';
+  if (t >= T.run && t < T.paused) { s.play = 'running'; s.msg = 'Executing payload…'; }
+  else if (t >= T.paused && t < T.resume) { s.play = 'paused'; s.msg = 'Execution paused.'; }
+  else if (t >= T.resume && t < T.done) { s.play = 'running'; s.msg = 'Resuming payload…'; }
+  else if (t >= T.done) { s.msg = 'Payload executed successfully.'; }
+  return s;
+}
+
+function touches(t) {
+  const list = [[T.tapSel, '#primary'], [T.tapRow, '#paired0'], [T.tapRun, '#run'], [T.tapPause, '#pause'], [T.tapResume, '#resume']];
+  let h = '';
+  for (const [t0, sel] of list) {
+    const k = (t - t0) / 0.32;
+    if (k >= 0 && k <= 1) { const c = centerOf(scr, sel) || window['_last' + sel]; if (c) { window['_last' + sel] = c; h += touchHTML(c.x, c.y, k); } }
+  }
+  return h;
+}
+
+function host(t) {
+  let w = '';
+  // Run dialog
+  if (t >= T.gui && t < T.enter1 + 0.12) {
+    const a = Math.min(1, (t - T.gui) / 0.12);
+    const txt = typed('notepad', T.np0, t);
+    const caret = (Math.floor(t * 2.5) % 2 === 0 || txt.length < 7) ? '<span class="caret2" style="height:15px;vertical-align:-3px"></span>' : '';
+    w += `<div class="wnd run" style="left:40px;top:330px;width:260px;opacity:${a};transform:scale(${0.96 + 0.04 * a})"><div class="tb">Run</div><div class="body" style="padding:14px"><div class="inp">${txt}${caret}</div></div></div>`;
+  }
+  // Notepad
+  if (t >= T.npOpen) {
+    const a = Math.min(1, (t - T.npOpen) / 0.18);
+    let l1 = typed(L1, T.l1, t), l2 = '';
+    if (t >= T.l2) l2 = L2.slice(0, Math.min(PAUSE_AT, Math.floor((t - T.l2) / CPS) + 1));
+    if (t >= T.l2b) l2 = L2.slice(0, Math.min(L2.length, PAUSE_AT + Math.floor((t - T.l2b) / CPS) + 1));
+    let text = l1;
+    if (t >= T.enter2) text += '\n' + l2;
+    if (t >= T.enter3) text += '\n';
+    const blinkPhase = s => (Math.floor(t * 2.5) % 2 === 0);
+    const typing = (t >= T.l1 && t < T.enter3 && !(t >= T.paused && t < T.l2b));
+    const caret = typing || blinkPhase() ? '<span class="caret2"></span>' : '<span class="caret2" style="opacity:0"></span>';
+    w += `<div class="wnd" style="left:40px;top:40px;width:460px;height:190px;opacity:${a};transform:scale(${0.95 + 0.05 * a})"><div class="tb">Notepad</div><div class="doc">${esc(text)}${caret}</div></div>`;
+  }
+  document.getElementById('wins').innerHTML = w;
+}
+
+function keyLabel(t) {
+  const win = (t0, d) => t >= t0 && t < t0 + d;
+  if (win(T.gui, 0.3)) return 'GUI r';
+  if (t >= T.np0 && t < T.np0 + 7 * CPS) return 'notepad'[Math.floor((t - T.np0) / CPS)];
+  if (win(T.enter1, 0.25) || win(T.enter2, 0.15) || win(T.enter3, 0.25)) return 'ENTER';
+  if (t >= T.l1 && t < T.l1 + L1.length * CPS) return L1[Math.floor((t - T.l1) / CPS)];
+  if (t >= T.l2 && t < T.l2 + PAUSE_AT * CPS) return L2[Math.floor((t - T.l2) / CPS)];
+  if (t >= T.l2b && t < T.l2b + (L2.length - PAUSE_AT) * CPS) return L2[PAUSE_AT + Math.floor((t - T.l2b) / CPS)];
+  return null;
+}
+
+function arcs(t) {
+  const on = t >= T.connected;
+  const cx = 356, cy = 262;
+  let g = `<defs><linearGradient id="ag" x1="0" x2="1"><stop offset="0" stop-color="#5BB8FF"/><stop offset="1" stop-color="#59E39A"/></linearGradient></defs>`;
+  const active = state(t).play === 'running';
+  [16, 30, 44].forEach((r, i) => {
+    const a = 40 * Math.PI / 180;
+    let op = on ? 0.85 - i * 0.2 : 0.18;
+    if (active) op = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 9 - i * 1.3));
+    if (!on && t > T.sheetDown) op = 0.25 + 0.5 * (0.5 + 0.5 * Math.sin(t * 8 - i * 1.4)); // connecting
+    const x1 = cx + r * Math.cos(-a), y1 = cy + r * Math.sin(-a), x2 = cx + r * Math.cos(a), y2 = cy + r * Math.sin(a);
+    g += `<path d="M${x1} ${y1} A${r} ${r} 0 0 1 ${x2} ${y2}" fill="none" stroke="${on ? 'url(#ag)' : '#5BB8FF'}" stroke-width="3" stroke-linecap="round" opacity="${op.toFixed(2)}"/>`;
+  });
+  g += `<circle cx="${cx}" cy="${cy}" r="3.5" fill="${on ? '#59E39A' : '#5BB8FF'}" opacity="${on ? 1 : 0.5}"/>`;
+  document.getElementById('arcs').innerHTML = g;
+}
+
+window.frame = function (t) {
+  // loop crossfade: last 0.45 s fades to the opening frame
+  const fade = Math.max(0, (t - T.end) / 0.45);
+  const tt = fade > 0 ? T.end : t;
+  renderScreen(scr, state(tt));
+  document.getElementById('touch').innerHTML = fade > 0 ? '' : touches(tt);
+  host(tt); arcs(tt);
+  let ov = document.getElementById('ov');
+  if (!ov) { ov = document.createElement('div'); ov.id = 'ov'; ov.style.cssText = 'position:absolute;inset:0;pointer-events:none'; document.body.appendChild(ov); }
+  ov.style.background = '#08090B'; ov.style.opacity = fade > 0 ? Math.sin(Math.min(1, fade) * Math.PI / 2) : (t < 0.3 ? 1 - t / 0.3 : 0);
+};
+</script></body></html>

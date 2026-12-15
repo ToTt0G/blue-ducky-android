@@ -7,12 +7,13 @@ plugins {
 
 val appVersionName = providers.gradleProperty("versionName").orNull ?: "2.0.0"
 val appVersionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: 20000
-val releaseStorePath = System.getenv("BLUEDUCKY_RELEASE_STORE_FILE")
+val releaseStorePath = providers.environmentVariable("BLUEDUCKY_RELEASE_STORE_FILE").orNull
 
 android {
     namespace = "com.example.blueducky"
     compileSdk = 37
     compileSdkMinor = 2
+    buildToolsVersion = "36.0.0"
 
     defaultConfig {
         applicationId = "com.example.blueducky"
@@ -31,9 +32,9 @@ android {
         if (!releaseStorePath.isNullOrBlank()) {
             create("release") {
                 storeFile = file(releaseStorePath)
-                storePassword = System.getenv("BLUEDUCKY_RELEASE_STORE_PASSWORD")
-                keyAlias = System.getenv("BLUEDUCKY_RELEASE_KEY_ALIAS")
-                keyPassword = System.getenv("BLUEDUCKY_RELEASE_KEY_PASSWORD")
+                storePassword = providers.environmentVariable("BLUEDUCKY_RELEASE_STORE_PASSWORD").orNull
+                keyAlias = providers.environmentVariable("BLUEDUCKY_RELEASE_KEY_ALIAS").orNull
+                keyPassword = providers.environmentVariable("BLUEDUCKY_RELEASE_KEY_PASSWORD").orNull
             }
         }
     }

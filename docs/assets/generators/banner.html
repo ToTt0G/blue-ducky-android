@@ -1,0 +1,67 @@
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="kit.css"><script src="kit.js"></script>
+<style>
+body { width: 1280px; height: 640px; background: #0C0E11; position: relative; overflow: hidden; }
+.grid { position: absolute; inset: 0; background-image: linear-gradient(#262C35 1px, transparent 1px), linear-gradient(90deg, #262C35 1px, transparent 1px); background-size: 40px 40px; background-position: -1px -1px; opacity: .45;
+  -webkit-mask-image: radial-gradient(ellipse 70% 80% at 72% 50%, #000 0%, rgba(0,0,0,.35) 55%, transparent 85%); }
+.glow1 { position: absolute; left: 520px; top: 40px; width: 560px; height: 560px; border-radius: 50%; background: radial-gradient(circle, rgba(91,184,255,.16), rgba(91,184,255,0) 65%); }
+.glow2 { position: absolute; left: 930px; top: 140px; width: 420px; height: 420px; border-radius: 50%; background: radial-gradient(circle, rgba(89,227,154,.10), rgba(89,227,154,0) 65%); }
+.left { position: absolute; left: 72px; top: 0; bottom: 0; width: 560px; display: flex; flex-direction: column; justify-content: center; }
+.brand { display: flex; align-items: center; gap: 18px; }
+.brand .wm { font-size: 46px; font-weight: 700; letter-spacing: -0.5px; color: #E7EBF0; }
+.brand .wm b { color: #5BB8FF; font-weight: 700; }
+.ver { margin-left: 4px; font: 500 13px Mono; color: #8A94A3; border: 1px solid #262C35; border-radius: 8px; padding: 4px 8px; align-self: center; }
+h1 { margin-top: 30px; font-size: 41px; line-height: 50px; font-weight: 700; color: #E7EBF0; letter-spacing: -0.6px; }
+h1 em { font-style: normal; color: #5BB8FF; }
+.pills { margin-top: 30px; display: flex; flex-wrap: wrap; gap: 10px; width: 520px; }
+.pills span { font-size: 16px; font-weight: 500; color: #C9D1DB; background: #14171C; border: 1px solid #262C35; border-radius: 999px; padding: 9px 16px; display: flex; align-items: center; gap: 8px; }
+.pills span i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.pills span.hl { color: #FFC24B; border-color: #4A3A1C; background: #1A1710; }
+.win { position: absolute; left: 1006px; top: 222px; width: 238px; border-radius: 14px; background: #14171C; border: 1px solid #262C35; box-shadow: 0 24px 60px rgba(0,0,0,.5); overflow: hidden; }
+.win .bar { height: 34px; display: flex; align-items: center; padding: 0 12px; gap: 6px; border-bottom: 1px solid #262C35; background: #171A20; }
+.win .bar i { width: 9px; height: 9px; border-radius: 50%; background: #262C35; }
+.win .bar span { margin-left: 8px; font-size: 11.5px; color: #8A94A3; }
+.win .doc { padding: 16px 16px 20px; font: 400 14.5px/22px Mono; color: #E7EBF0; min-height: 96px; }
+.win .doc .caret { display: inline-block; width: 2px; height: 17px; background: #5BB8FF; vertical-align: -3px; margin-left: 1px; }
+.win .foot { border-top: 1px solid #262C35; padding: 9px 14px; font-size: 11px; color: #8A94A3; display: flex; align-items: center; gap: 8px; }
+.win .foot i { width: 7px; height: 7px; border-radius: 50%; background: #59E39A; box-shadow: 0 0 8px rgba(89,227,154,.6); }
+.keys { position: absolute; left: 990px; top: 412px; display: flex; gap: 6px; }
+.keys span { font: 500 12px Mono; color: #8A94A3; border: 1px solid #262C35; background: #14171C; border-radius: 6px; padding: 5px 7px; }
+</style></head>
+<body>
+<div class="grid"></div><div class="glow1"></div>
+<div class="left">
+  <div class="brand"><div id="logo" style="line-height:0;filter:drop-shadow(0 6px 18px rgba(91,184,255,.18))"></div><div class="wm">BlueDucky</div></div>
+  <h1>Turn any stock Android phone into a wireless <em>Bluetooth HID keyboard.</em></h1>
+  <div class="pills">
+    <span class="hl"><i style="background:#FFC24B"></i>NO ROOT · Android 9+</span>
+    <span>Windows · macOS · Linux</span>
+    <span>Swedish &amp; US Layouts</span>
+    <span>MIT</span>
+  </div>
+</div>
+<div class="phone" id="phone" style="left:624px;top:58px"><div class="glass" id="glass"><div class="screen" id="scr"></div></div></div>
+<svg id="arcs" style="position:absolute;left:0;top:0" width="1280" height="640"></svg>
+<div class="win">
+  <div class="bar"><i></i><i></i><i></i><span>Notepad</span></div>
+  <div class="doc">Hello from BlueDucky!<span class="caret"></span></div>
+</div>
+<script>
+document.getElementById('logo').innerHTML = logoTile(68);
+const Z = 0.72, H = 694;
+const scr = document.getElementById('scr'), glass = document.getElementById('glass');
+scr.style.zoom = Z;
+renderScreen(scr, { H, conn: 'connected', msg: 'Connected to: Workstation-PC', script: 'GUI r\nDELAY 300\nSTRINGLN notepad\nSTRINGLN Hello from BlueDucky!', layout: 'US' });
+glass.style.width = (400 * Z) + 'px'; glass.style.height = (H * Z) + 'px';
+// wireless arcs from the phone edge to the host window
+const ph = document.getElementById('phone').getBoundingClientRect();
+const cx = ph.right + 4, cy = 300;
+let g = `<defs><linearGradient id="ag" x1="0" x2="1"><stop offset="0" stop-color="#5BB8FF"/><stop offset="1" stop-color="#59E39A"/></linearGradient></defs>`;
+[20, 37, 54].forEach((r, i) => {
+  const a = 38 * Math.PI / 180;
+  const x1 = cx + r * Math.cos(-a), y1 = cy + r * Math.sin(-a), x2 = cx + r * Math.cos(a), y2 = cy + r * Math.sin(a);
+  g += `<path d="M${x1} ${y1} A${r} ${r} 0 0 1 ${x2} ${y2}" fill="none" stroke="url(#ag)" stroke-width="3.2" stroke-linecap="round" opacity="${1 - i * 0.22}"/>`;
+});
+g += `<circle cx="${cx + 2}" cy="${cy}" r="4" fill="#5BB8FF"/>`;
+document.getElementById('arcs').innerHTML = g;
+</script>
+</body></html>

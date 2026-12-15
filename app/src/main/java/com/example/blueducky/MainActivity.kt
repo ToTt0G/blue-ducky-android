@@ -10,12 +10,14 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -26,6 +28,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.example.blueducky.ui.BlueDuckyActions
 import com.example.blueducky.ui.BlueDuckyApp
 import com.example.blueducky.ui.BlueDuckyUiState
@@ -46,7 +50,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // The Compose UI is always dark, so force light system-bar icons regardless
+        // of the phone's system Light/Dark setting.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         setContent {
             BlueDuckyRoot(viewModel = viewModel)
         }
@@ -101,7 +110,7 @@ private fun BlueDuckyRoot(viewModel: MainViewModel) {
         } else {
             Toast.makeText(
                 context,
-                "Permission denied. Enable Bluetooth permissions in Settings → Apps → BlueDucky → Permissions.",
+                "Permission denied. Enable Bluetooth/Location permissions in Settings → Apps → BlueDucky → Permissions.",
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -123,7 +132,7 @@ private fun BlueDuckyRoot(viewModel: MainViewModel) {
 
     val latestScript by rememberUpdatedState(scriptText)
     val fileOpenLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
@@ -175,10 +184,22 @@ private fun BlueDuckyRoot(viewModel: MainViewModel) {
         }
     }
 
-    val pairedDevices = remember(connectionState, statusMessage) {
+    // Refresh paired devices whenever the activity resumes (e.g. after changing
+    // pairings in Android Bluetooth settings).
+    val activity = context as? ComponentActivity
+    var resumeTick by remember { mutableStateOf(0) }
+    DisposableEffect(activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        activity?.lifecycle?.addObserver(observer)
+        onDispose { activity?.lifecycle?.removeObserver(observer) }
+    }
+
+    val pairedDevices = remember(connectionState, statusMessage, resumeTick) {
         viewModel.getPairedDevices()
     }
-    val pairedItems = remember(pairedDevices, connectionState, statusMessage) {
+    val pairedItems = remember(pairedDevices, connectionState, statusMessage, resumeTick) {
         pairedDevices.map { it.toDeviceItem() }
             .filter { it.address.isNotBlank() }
             .distinctBy { it.address }
@@ -275,7 +296,7 @@ private fun BlueDuckyRoot(viewModel: MainViewModel) {
         }
 
         override fun onLoadFile() {
-            fileOpenLauncher.launch("text/*")
+            fileOpenLauncher.launch(arrayOf("text/*", "application/octet-stream"))
         }
 
         override fun onSaveFile() {

@@ -36,7 +36,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,8 +46,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -54,6 +59,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.blueducky.KeyboardLayout
 import com.example.blueducky.PayloadParser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /* ----------------------------------------------------------------------------
  * Entry — the contract's BlueDuckyApp delegates here, wrapped in the dark theme.
@@ -63,7 +71,7 @@ private enum class Sheet { NONE, DEVICES, OPTIONS, TEMPLATES }
 
 @Composable
 fun BlueDuckyHome(state: BlueDuckyUiState, actions: BlueDuckyActions) {
-    var sheet by remember { mutableStateOf(Sheet.NONE) }
+    var sheet by rememberSaveable { mutableStateOf(Sheet.NONE) }
     val view = LocalView.current
     DisposableEffect(state.playbackStatus) {
         view.keepScreenOn = state.playbackStatus == PlaybackStatus.RUNNING
@@ -137,6 +145,7 @@ private fun StarButton(onClick: () -> Unit) {
             .clip(RoundedCornerShape(10.dp))
             .border(1.dp, Duck.Line, RoundedCornerShape(10.dp))
             .clickableTap(onClick)
+            .semantics { contentDescription = "Star BlueDucky on GitHub" }
             .padding(horizontal = 10.dp, vertical = 7.dp),
     ) {
         Icon(Icons.Default.Star, contentDescription = null, tint = Duck.Amber, modifier = Modifier.size(15.dp))
@@ -188,6 +197,7 @@ private fun ConnectionCard(state: BlueDuckyUiState, actions: BlueDuckyActions, o
             state.statusMessage.ifBlank { "Register the keyboard, pick a host, then run your script." },
             color = Duck.Muted,
             fontSize = 12.5.sp,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
         Spacer(Modifier.size(14.dp))
         PrimaryButton(text = label, onClick = primaryAction)
@@ -214,7 +224,14 @@ private fun QuietLink(text: String, onClick: () -> Unit) {
 @Composable
 private fun StepCue(active: Int) {
     val steps = listOf("Register", "Connect", "Run")
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    val activeIndex = active.coerceIn(0, steps.lastIndex)
+    val description = "Setup progress: " + steps.mapIndexed { index, name ->
+        if (index <= activeIndex) "$name done" else name
+    }.joinToString(", ")
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+    ) {
         steps.forEachIndexed { i, _ ->
             val on = i <= active
             Box(
@@ -271,11 +288,22 @@ private fun EditorCard(state: BlueDuckyUiState, actions: BlueDuckyActions, onTem
                 )
             }
         }
-        val lines = if (state.scriptText.isEmpty()) 0 else state.scriptText.count { it == '\n' } + 1
+        val lines = scriptLineCount(state.scriptText)
         val layout = if (state.layout == LayoutOption.SWEDISH) KeyboardLayout.SWEDISH else KeyboardLayout.US
-        val issues = remember(state.scriptText, state.layout) { PayloadParser.validate(state.scriptText, layout) }
+        val issues by produceState<List<PayloadParser.ScriptIssue>>(
+            initialValue = emptyList(),
+            key1 = state.scriptText,
+            key2 = state.layout,
+        ) {
+            delay(120)
+            value = withContext(Dispatchers.Default) {
+                PayloadParser.validate(state.scriptText, layout)
+            }
+        }
+        val lineLabel = if (lines == 1) "1 line" else "$lines lines"
+        val charLabel = if (state.scriptText.length == 1) "1 char" else "${state.scriptText.length} chars"
         Text(
-            "$lines lines · ${state.scriptText.length} chars",
+            "$lineLabel · $charLabel",
             color = Duck.Faint,
             fontSize = 11.sp,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = if (issues.isEmpty()) 12.dp else 4.dp),
@@ -395,7 +423,8 @@ private fun StopButton(onClick: () -> Unit) {
             .size(52.dp)
             .clip(RoundedCornerShape(14.dp))
             .border(1.dp, Duck.Line, RoundedCornerShape(14.dp))
-            .clickableTap(onClick),
+            .clickableTap(onClick)
+            .semantics { contentDescription = "Stop script" },
         contentAlignment = Alignment.Center,
     ) { StopGlyph(Duck.Red, Modifier.size(16.dp)) }
 }

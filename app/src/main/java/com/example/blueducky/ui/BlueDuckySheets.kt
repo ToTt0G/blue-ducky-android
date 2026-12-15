@@ -32,11 +32,10 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,14 +95,25 @@ fun DevicePickerSheet(state: BlueDuckyUiState, actions: BlueDuckyActions, onDism
                     .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .border(1.dp, Duck.Line, RoundedCornerShape(10.dp))
-                    .clickableTap { actions.onStartScan() }
+                    .clickableTap {
+                        if (state.isScanning) actions.onStopScan() else actions.onStartScan()
+                    }
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Scan", tint = if (state.isScanning) Duck.Blue else Duck.Muted, modifier = Modifier.size(15.dp))
+                    Icon(
+                        Icons.Default.Refresh,
+                        contentDescription = null,
+                        tint = if (state.isScanning) Duck.Blue else Duck.Muted,
+                        modifier = Modifier.size(15.dp),
+                    )
                     Spacer(Modifier.width(6.dp))
-                    Text(if (state.isScanning) "Scanning…" else "Scan", color = Duck.Muted, fontSize = 12.sp)
+                    Text(
+                        if (state.isScanning) "Stop scan" else "Scan",
+                        color = if (state.isScanning) Duck.Blue else Duck.Muted,
+                        fontSize = 12.sp,
+                    )
                 }
             }
         }
@@ -201,7 +211,7 @@ fun OptionsSheet(state: BlueDuckyUiState, actions: BlueDuckyActions, onDismiss: 
         Spacer(Modifier.size(22.dp))
         Text("Keyboard layout", color = Duck.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 10.dp))
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            val opts = LayoutOption.values()
+            val opts = LayoutOption.entries
             opts.forEachIndexed { i, opt ->
                 SegmentedButton(
                     selected = state.layout == opt,
@@ -246,8 +256,8 @@ fun LibrarySheet(
     onPick: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var showSaveDialog by remember { mutableStateOf(false) }
-    var newName by remember { mutableStateOf("") }
+    var showSaveDialog by rememberSaveable { mutableStateOf(false) }
+    var newName by rememberSaveable { mutableStateOf("") }
 
     DuckSheet(onDismiss = onDismiss) {
         SheetTitle("Library")
@@ -281,8 +291,12 @@ fun LibrarySheet(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        val lineCount = saved.script.count { it == '\n' } + 1
-                        Text("$lineCount lines", color = Duck.Faint, fontSize = 11.sp)
+                        val lineCount = scriptLineCount(saved.script)
+                        Text(
+                            if (lineCount == 1) "1 line" else "$lineCount lines",
+                            color = Duck.Faint,
+                            fontSize = 11.sp,
+                        )
                     }
                     GhostIcon(onClick = { actions.onDeleteScript(saved.id) }) {
                         Icon(
@@ -295,15 +309,28 @@ fun LibrarySheet(
                 }
             }
         }
+        val canSave = state.scriptText.isNotBlank()
         Box(
             Modifier.fillMaxWidth().padding(top = 8.dp)
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .border(1.dp, Duck.Line, RoundedCornerShape(12.dp))
-                .clickableTap { newName = ""; showSaveDialog = true }
+                .then(
+                    if (canSave) {
+                        Modifier.clickableTap { newName = ""; showSaveDialog = true }
+                    } else {
+                        Modifier
+                    }
+                )
                 .padding(vertical = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text("Save current script", color = Duck.Blue, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(
+                "Save current script",
+                color = if (canSave) Duck.Blue else Duck.Faint,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+            )
         }
 
         Spacer(Modifier.size(20.dp))
@@ -366,10 +393,13 @@ fun LibrarySheet(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    actions.onSaveScript(newName)
-                    showSaveDialog = false
-                }) {
+                TextButton(
+                    onClick = {
+                        actions.onSaveScript(newName)
+                        showSaveDialog = false
+                    },
+                    enabled = state.scriptText.isNotBlank(),
+                ) {
                     Text("Save", color = Duck.Blue, fontWeight = FontWeight.SemiBold)
                 }
             },

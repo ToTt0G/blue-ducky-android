@@ -230,6 +230,67 @@ class PayloadParserTest {
     }
 
     @Test
+    fun `repeat zero is rejected and inline repeat keeps delays`() {
+        assertTrue(PayloadParser.parse("STRING a\nREPEAT 0", KeyboardLayout.US).let { keyPresses(it).size } == 1)
+        assertTrue(PayloadParser.parse("REPEAT 0 ENTER", KeyboardLayout.US).isEmpty())
+
+        val delayed = PayloadParser.parse("DEFAULTDELAY 50\nREPEAT 2 ENTER", KeyboardLayout.US)
+        assertEquals(4, delayed.size)
+        assertTrue(delayed[0] is PayloadParser.Action.KeyPress)
+        assertEquals(PayloadParser.Action.Delay(50), delayed[1])
+        assertEquals(PayloadParser.Action.Delay(50), delayed[3])
+    }
+
+    @Test
+    fun `validation catches repeat delay remblock and keycode edge cases`() {
+        val issues = PayloadParser.validate(
+            "REPEAT 2\nREPEAT 0 ENTER\nREPEAT 2 BOGUS\nDELAY -5\nKEYCODE 0x80\nKEYCODE 0x04 extra\nREM_BLOCK\nENTER",
+            KeyboardLayout.US
+        )
+        assertTrue(issues.any { it.line == 1 })
+        assertTrue(issues.any { it.line == 2 })
+        assertTrue(issues.any { it.line == 3 })
+        assertTrue(issues.any { it.line == 4 })
+        assertTrue(issues.any { it.line == 5 })
+        assertTrue(issues.any { it.line == 6 })
+        assertTrue(issues.any { it.line == 7 && it.message.contains("END_REM") })
+    }
+
+    @Test
+    fun `plain text single character lines are wrapped`() {
+        assertEquals("STRING a\nENTER\nSTRING I", PayloadParser.rawTextToDuckyScript("a\nI"))
+    }
+
+    @Test
+    fun `leading whitespace is preserved after string command`() {
+        val keys = keyPresses(PayloadParser.parse("STRING   indented", KeyboardLayout.US))
+        assertEquals(10, keys.size)
+        assertEquals(0x2C.toByte(), keys[0].keycode)
+        assertEquals(0x2C.toByte(), keys[1].keycode)
+        assertEquals(0x0C.toByte(), keys[2].keycode) // i
+    }
+
+    @Test
+    fun `consecutive bare repeat does not compound previous repeat`() {
+        val keys = keyPresses(PayloadParser.parse("STRING a\nREPEAT 2\nREPEAT 2", KeyboardLayout.US))
+        assertEquals(5, keys.size)
+    }
+
+    @Test
+    fun `mixed prose with command words is converted`() {
+        val result = PayloadParser.rawTextToDuckyScript("STRING is fun\nhello")
+        assertTrue(result.startsWith("STRING STRING is fun"))
+        assertTrue(result.contains("STRING hello"))
+    }
+
+    @Test
+    fun `out of range keycode is rejected and flagged`() {
+        assertTrue(PayloadParser.parse("KEYCODE 0x80", KeyboardLayout.US).isEmpty())
+        val issues = PayloadParser.validate("KEYCODE 0x80", KeyboardLayout.US)
+        assertEquals(1, issues.size)
+    }
+
+    @Test
     fun `layout parsing falls back to swedish`() {
         assertEquals(KeyboardLayout.SWEDISH, KeyboardLayout.fromName(null))
         assertEquals(KeyboardLayout.SWEDISH, KeyboardLayout.fromName("bogus"))

@@ -111,6 +111,7 @@ class BluetoothHidManager(context: Context) {
     @Volatile private var pendingConnectAfterBond: BluetoothDevice? = null
     @Volatile private var pendingPairAddress: String? = null
     @Volatile private var cancelledConnectAddress: String? = null
+    @Volatile private var staleDisconnectAddress: String? = null
     @Volatile private var reportsSentSinceConnect = false
     @Volatile private var appRegistered = false
     @Volatile private var isRegistering = false
@@ -174,7 +175,7 @@ class BluetoothHidManager(context: Context) {
                         lastAddress != null && safeAddress(device) == lastAddress &&
                         safeAddress(device) != autoReconnectBlockedAddress
                     ) {
-                        Log.i(TAG, "ACL connection detected to last host ${safeAddress(device)}. Upgrading to HID…")
+                        Log.i(TAG, "ACL connection detected to last host. Upgrading to HID…")
                         mainHandler.postDelayed({
                             val currentHid = hidDevice
                             if (currentHid != null && !destroyed && autoReconnectEnabled && appRegistered &&
@@ -307,7 +308,7 @@ class BluetoothHidManager(context: Context) {
                     autoReconnectBlockedAddress = null
                     safeCancelDiscovery()
                     persistLastHost(device)
-                    Log.i(TAG, "Host connected: ${safeName(device)}")
+                    Log.i(TAG, "Host connected.")
                     // Send a harmless zero report before exposing CONNECTED so the
                     // first real keystroke is never released by a delayed cleanup.
                     releaseAllKeys()
@@ -327,6 +328,11 @@ class BluetoothHidManager(context: Context) {
                 }
 
                 BluetoothProfile.STATE_CONNECTING -> {
+                    val activeHost = connectedHost
+                    if (activeHost != null && safeAddress(activeHost) != deviceAddress) {
+                        // Another host is already connected; ignore stray connecting events.
+                        return
+                    }
                     val activeConnecting = connectingHost
                     if (activeConnecting == null || safeAddress(activeConnecting) == deviceAddress) {
                         connectingHost = device
@@ -336,6 +342,17 @@ class BluetoothHidManager(context: Context) {
                 }
 
                 BluetoothProfile.STATE_DISCONNECTED -> {
+                    val stale = staleDisconnectAddress
+                    if (stale != null && stale == deviceAddress) {
+                        val activeConnecting = connectingHost
+                        if (activeConnecting != null && safeAddress(activeConnecting) == deviceAddress) {
+                            // A new connect attempt to the same host started before the old
+                            // disconnect callback arrived; keep the new attempt alive.
+                            staleDisconnectAddress = null
+                            return
+                        }
+                        staleDisconnectAddress = null
+                    }
                     val currentHost = connectedHost
                     val currentConnecting = connectingHost
                     val wasConnected = currentHost != null && safeAddress(currentHost) == deviceAddress
@@ -392,8 +409,20 @@ class BluetoothHidManager(context: Context) {
 
         override fun onGetReport(device: BluetoothDevice, type: Byte, id: Byte, bufferSize: Int) {
             if (generation != profileGeneration) return
+            val hid = hidDevice ?: return
             try {
-                hidDevice?.replyReport(device, type, id, ByteArray(8))
+                if (id != KEYBOARD_REPORT_ID) {
+                    hid.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_RPT_ID)
+                    return
+                }
+                when (type) {
+                    BluetoothHidDevice.REPORT_TYPE_INPUT ->
+                        hid.replyReport(device, type, id, ByteArray(8))
+                    BluetoothHidDevice.REPORT_TYPE_OUTPUT ->
+                        hid.replyReport(device, type, id, ByteArray(1))
+                    else ->
+                        hid.reportError(device, BluetoothHidDevice.ERROR_RSP_UNSUPPORTED_REQ)
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "replyReport failed", e)
             }
@@ -623,7 +652,7 @@ class BluetoothHidManager(context: Context) {
 
     /**
      * Unregisters the HID app and closes the profile proxy.
-     * Call this in [androidx.activity.ComponentActivity.onDestroy].
+     * Call this from ViewModel.onCleared(); it is terminal for this instance.
      */
     fun unregister() {
         destroyed = true
@@ -632,8 +661,10 @@ class BluetoothHidManager(context: Context) {
         pendingConnectAfterBond = null
         pendingPairAddress = null
         cancelledConnectAddress = null
+        staleDisconnectAddress = null
         profileGeneration++
         connectAttemptId++
+        mainHandler.removeCallbacksAndMessages(null)
         if (isReceiverRegistered) {
             try {
                 appContext.unregisterReceiver(aclReceiver)
@@ -723,6 +754,7 @@ class BluetoothHidManager(context: Context) {
         val connecting = connectingHost
         if (host != null) {
             cancelledConnectAddress = null
+            staleDisconnectAddress = safeAddress(host)
             releaseAllKeys()
             connectedHost = null
             connectingHost = null
@@ -737,6 +769,7 @@ class BluetoothHidManager(context: Context) {
             _statusMessage.value = "Disconnected from ${safeName(host)}."
         } else if (connecting != null) {
             cancelledConnectAddress = safeAddress(connecting)
+            staleDisconnectAddress = safeAddress(connecting)
             connectingHost = null
             try {
                 hid?.disconnect(connecting)
@@ -785,6 +818,13 @@ class BluetoothHidManager(context: Context) {
     private fun requestConnect(hid: BluetoothHidDevice, device: BluetoothDevice) {
         if (destroyed) return
         val active = connectedHost
+        if (active != null && safeAddress(active) == safeAddress(device)) {
+            connectingHost = null
+            pendingSwitchTarget = null
+            _connectionState.value = HidConnectionState.CONNECTED
+            _statusMessage.value = "Connected to: ${safeName(device)}"
+            return
+        }
         if (active != null && safeAddress(active) != safeAddress(device)) {
             // Switching hosts: disconnect the old link first and continue as soon
             // as its callback arrives (with a timeout fallback).
@@ -832,6 +872,13 @@ class BluetoothHidManager(context: Context) {
 
     private fun startConnect(hid: BluetoothHidDevice, device: BluetoothDevice) {
         if (destroyed) return
+        val currentConnected = connectedHost
+        if (currentConnected != null && safeAddress(currentConnected) == safeAddress(device)) {
+            connectingHost = null
+            _connectionState.value = HidConnectionState.CONNECTED
+            _statusMessage.value = "Connected to: ${safeName(device)}"
+            return
+        }
         safeCancelDiscovery()
         cancelledConnectAddress = null
         connectingHost = device
@@ -845,9 +892,13 @@ class BluetoothHidManager(context: Context) {
                 timedOutHost != null && safeAddress(timedOutHost) == targetAddress
             ) {
                 connectingHost = null
-                if (connectedHost == null) {
+                val hostNow = connectedHost
+                if (hostNow == null) {
                     _connectionState.value = HidConnectionState.DISCONNECTED
                     _statusMessage.value = "Connection to ${safeName(device)} timed out. Try again."
+                } else {
+                    _connectionState.value = HidConnectionState.CONNECTED
+                    _statusMessage.value = "Connected to: ${safeName(hostNow)}"
                 }
                 try {
                     hid.disconnect(device)
@@ -863,6 +914,8 @@ class BluetoothHidManager(context: Context) {
             }
             if (connectedHost == null) {
                 _connectionState.value = HidConnectionState.DISCONNECTED
+            } else {
+                _connectionState.value = HidConnectionState.CONNECTED
             }
         }
     }
@@ -906,12 +959,14 @@ class BluetoothHidManager(context: Context) {
                 if (hid != null && appRegistered) {
                     // Give the host a moment to initiate its own HID connection
                     // after pairing before we connect from the phone side.
+                    val attempt = connectAttemptId
                     mainHandler.postDelayed({
-                        if (!destroyed && appRegistered &&
-                            connectingHost == null && pendingPairAddress == null
+                        if (!destroyed && appRegistered && connectedHost == null &&
+                            connectingHost == null && pendingPairAddress == null &&
+                            autoReconnectEnabled && connectAttemptId == attempt
                         ) {
                             val currentHid = hidDevice
-                            if (currentHid != null) requestConnect(currentHid, target)
+                            if (currentHid != null) connectToDevice(target)
                         }
                     }, 700L)
                 } else {
@@ -967,6 +1022,7 @@ class BluetoothHidManager(context: Context) {
         pendingConnectAfterBond = null
         pendingPairAddress = null
         cancelledConnectAddress = null
+        staleDisconnectAddress = null
         connectedHost = null
         connectingHost = null
         appRegistered = false
@@ -974,6 +1030,7 @@ class BluetoothHidManager(context: Context) {
         profileRequested = false
         profileGeneration++
         connectAttemptId++
+        mainHandler.removeCallbacksAndMessages(null)
         val hid = hidDevice
         hidDevice = null
         if (hid != null) {

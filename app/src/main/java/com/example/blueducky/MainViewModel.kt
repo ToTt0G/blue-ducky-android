@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.blueducky.ui.SavedScript
+import java.io.File
 import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
@@ -32,6 +33,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val hidManager = BluetoothHidManager(application)
 
     private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val libraryFile = File(application.filesDir, "scripts_library.json")
 
     // Script text in the editor (persisted with a short debounce)
     private val _scriptText = MutableStateFlow(
@@ -60,6 +62,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var saveScriptJob: Job? = null
     private val runGeneration = AtomicInteger(0)
     private val stateLock = Any()
+    private val reportLock = Any()
     private var resumeGate: CompletableDeferred<Unit>? = null
 
     // Delegate status/connection state from the manager
@@ -76,7 +79,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             hidManager.connectionState.collect { state ->
                 if (state != HidConnectionState.CONNECTED && _playbackState.value != PlaybackState.IDLE) {
                     cancelExecutionInternal()
-                    hidManager.releaseAllKeys()
+                    synchronized(reportLock) { hidManager.releaseAllKeys() }
                     val currentStatus = hidManager.statusMessage.value
                     if (currentStatus.startsWith("Executing") || currentStatus.startsWith("Resuming") ||
                         currentStatus.startsWith("Execution paused")
@@ -109,13 +112,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveScript(name: String) {
+        val script = _scriptText.value
+        if (script.isBlank()) return
         val trimmed = name.trim().ifBlank { "Untitled" }
         val entry = SavedScript(
             id = UUID.randomUUID().toString(),
             name = trimmed.take(60),
-            script = _scriptText.value
+            script = script
         )
-        _savedScripts.value = listOf(entry) + _savedScripts.value
+        _savedScripts.value = (listOf(entry) + _savedScripts.value).take(MAX_SAVED_SCRIPTS)
         persistSavedScripts()
     }
 
@@ -128,16 +133,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun loadSavedScripts(): List<SavedScript> {
-        val raw = prefs.getString(KEY_SAVED_SCRIPTS, null) ?: return emptyList()
+        val raw = try {
+            if (libraryFile.exists()) libraryFile.readText() else prefs.getString(KEY_SAVED_SCRIPTS, null)
+        } catch (_: Exception) {
+            null
+        } ?: return emptyList()
         return try {
             val array = JSONArray(raw)
             buildList {
                 for (i in 0 until array.length()) {
+                    if (size >= MAX_SAVED_SCRIPTS) break
                     val obj = array.optJSONObject(i) ?: continue
                     val id = obj.optString("id")
                     val name = obj.optString("name")
                     val script = obj.optString("script")
-                    if (id.isNotBlank() && script.isNotEmpty()) {
+                    if (id.isNotBlank() && script.isNotBlank()) {
                         add(SavedScript(id, name.ifBlank { "Untitled" }, script))
                     }
                 }
@@ -148,16 +158,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun persistSavedScripts() {
-        val array = JSONArray()
-        for (item in _savedScripts.value) {
-            array.put(
-                JSONObject()
-                    .put("id", item.id)
-                    .put("name", item.name)
-                    .put("script", item.script)
-            )
+        val snapshot = _savedScripts.value
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val array = JSONArray()
+                for (item in snapshot) {
+                    array.put(
+                        JSONObject()
+                            .put("id", item.id)
+                            .put("name", item.name)
+                            .put("script", item.script)
+                    )
+                }
+                libraryFile.writeText(array.toString())
+            } catch (_: Exception) {
+                // Library persistence is best-effort; the in-memory list stays usable.
+            }
         }
-        prefs.edit().putString(KEY_SAVED_SCRIPTS, array.toString()).apply()
     }
 
     fun registerHid() {
@@ -176,14 +193,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_playbackState.value != PlaybackState.IDLE) {
             cancelExecutionInternal()
         }
-        hidManager.disconnect()
+        synchronized(reportLock) { hidManager.disconnect() }
     }
 
     fun reconnect() {
         if (_playbackState.value != PlaybackState.IDLE) {
             cancelExecutionInternal()
         }
-        hidManager.reconnect()
+        synchronized(reportLock) { hidManager.reconnect() }
     }
 
     fun getPairedDevices(): List<BluetoothDevice> =
@@ -225,12 +242,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             hidManager.setStatusMessage("Script is empty. Add some commands first.")
             return
         }
-
-        val actions = PayloadParser.parse(script, _keyboardLayout.value)
-        if (actions.isEmpty()) {
-            hidManager.setStatusMessage("Nothing to execute — no supported commands found.")
-            return
-        }
+        val layout = _keyboardLayout.value
 
         // Invalidate any previous job before creating the new one. Actions, index
         // and generation stay local so a canceled job can never type into a new run.
@@ -243,6 +255,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         executionJob = viewModelScope.launch(Dispatchers.IO) {
             try {
+                // Parsing large scripts off the main thread keeps the UI responsive.
+                val actions = PayloadParser.parse(script, layout)
+                if (actions.isEmpty()) {
+                    finishWithMessage("Nothing to execute — no supported commands found.", jobGen)
+                    return@launch
+                }
                 var index = 0
                 while (index < actions.size) {
                     if (runGeneration.get() != jobGen) return@launch
@@ -259,8 +277,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             if (runGeneration.get() != jobGen) return@launch
                             val delayMs = _interKeyDelayMs.value
                             val reports = PayloadParser.toHidReports(action)
-                            val keyDownSent = sendReportWithRetry(reports[0])
+                            val keyDownSent = sendReportWithRetry(reports[0], jobGen)
                             if (!keyDownSent) {
+                                if (runGeneration.get() != jobGen) return@launch
                                 finishWithMessage(
                                     if (hidManager.isConnected) {
                                         "Could not send keystroke — try again."
@@ -271,17 +290,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 )
                                 return@launch
                             }
-                            // Hold the key long enough for the host to register it. This
-                            // short delay is never paused mid-key so a key-up is always
-                            // sent and the host cannot auto-repeat a held key while paused.
-                            val holdMs = maxOf(
-                                delayMs,
-                                if (action.modifier != 0.toByte()) MIN_MODIFIER_HOLD_MS else MIN_KEY_HOLD_MS
-                            )
+                            // Hold the key long enough for the host to register it, capped
+                            // well below host auto-repeat thresholds. interKeyDelayMs is
+                            // applied only to the gap after key-up.
+                            val holdMs = if (action.modifier != 0.toByte()) MODIFIER_HOLD_MS else KEY_HOLD_MS
                             delay(holdMs)
                             if (runGeneration.get() != jobGen) return@launch
-                            val keyUpSent = sendReportWithRetry(reports[1])
+                            val keyUpSent = sendReportWithRetry(reports[1], jobGen)
                             if (!keyUpSent) {
+                                if (runGeneration.get() != jobGen) return@launch
                                 finishWithMessage(
                                     if (hidManager.isConnected) {
                                         "Could not release key — try again."
@@ -327,16 +344,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 // run may release keys, so an old canceled job cannot disturb a new run.
                 withContext(NonCancellable) {
                     if (runGeneration.get() == jobGen) {
-                        hidManager.releaseAllKeys()
+                        synchronized(reportLock) { hidManager.releaseAllKeys() }
                     }
                 }
             }
         }
     }
 
-    private suspend fun sendReportWithRetry(report: ByteArray, attempts: Int = 3): Boolean {
+    private suspend fun sendReportWithRetry(report: ByteArray, jobGen: Int, attempts: Int = 3): Boolean {
         repeat(attempts) { attempt ->
-            if (hidManager.sendSingleReport(report)) return true
+            val sent = synchronized(reportLock) {
+                if (runGeneration.get() != jobGen) return false
+                hidManager.sendSingleReport(report)
+            }
+            if (sent) return true
             if (!hidManager.isConnected) return false
             if (attempt < attempts - 1) delay(12L)
         }
@@ -352,7 +373,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 resumeGate = null
             }
         }
-        hidManager.releaseAllKeys()
+        synchronized(reportLock) { hidManager.releaseAllKeys() }
         hidManager.setStatusMessage(message)
     }
 
@@ -394,7 +415,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun stopExecution() {
         cancelExecutionInternal()
-        hidManager.releaseAllKeys()
+        synchronized(reportLock) { hidManager.releaseAllKeys() }
         hidManager.setStatusMessage("Execution stopped.")
     }
 
@@ -424,11 +445,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private const val KEY_LAYOUT = "keyboard_layout"
         private const val KEY_SAVED_SCRIPTS = "saved_scripts"
         private const val SAVE_DEBOUNCE_MS = 400L
+        private const val MAX_SAVED_SCRIPTS = 50
         const val DEFAULT_DELAY_MS = 15L
         const val MIN_DELAY_MS = 0L
         const val MAX_DELAY_MS = 250L
-        private const val MIN_KEY_HOLD_MS = 8L
-        private const val MIN_MODIFIER_HOLD_MS = 20L
+        private const val KEY_HOLD_MS = 10L
+        private const val MODIFIER_HOLD_MS = 20L
         private const val DEFAULT_SCRIPT =
             "REM Welcome to BlueDucky\n" +
             "DELAY 400\n" +

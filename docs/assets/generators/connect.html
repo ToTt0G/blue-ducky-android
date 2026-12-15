@@ -1,0 +1,33 @@
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="kit.css"><script src="kit.js"></script>
+<style>body{width:460px;height:760px;position:relative;overflow:hidden;background:#08090B}</style></head><body>
+<script src="portrait.js"></script>
+<script>
+const SCRIPT = 'REM Welcome to BlueDucky\nDELAY 400\nSTRING Hello from BlueDucky!\nENTER';
+const T = { tapSel: 1.0, up: 1.15, tapScan: 2.2, scan: 2.3, found: 3.25, tapRow: 4.1, down: 4.2, dlg: 4.75, tapPair: 5.9, dlgOut: 6.0, connected: 7.0 };
+T.end = 9.3; window.DURATION = T.end + 0.4;
+const MAC = { name: 'MacBook-Pro', addr: 'A4:83:E7:2C:19:5D', bonded: true };
+const WS = { name: 'Workstation-PC', addr: '3C:22:FB:9A:41:07', bonded: false };
+function pairDialog(a) {
+  return { a, html: `<div class="dlg" style="top:200px;opacity:${a};transform:scale(${0.94 + 0.06 * a})">
+    <div class="t">Pair with Workstation-PC?</div>
+    <div class="code6">482 913</div>
+    <div class="acts"><span>Cancel</span><span id="dpair" style="background:rgba(91,184,255,.12)">Pair</span></div></div>` };
+}
+function state(t) {
+  const s = { H: PH, script: SCRIPT, layout: 'SWEDISH', conn: 'registered', msg: 'Keyboard ready. Select a host device.' };
+  if (t >= T.scan && t < T.down) s.msg = t < T.found + 0.6 ? 'Scanning for nearby devices…' : 'Scanning for nearby devices…';
+  if (t >= T.down) s.msg = 'Pairing with Workstation-PC… Accept the prompt on both devices.';
+  if (t >= T.dlgOut) { s.conn = 'connecting'; s.msg = 'Connecting to Workstation-PC…'; }
+  if (t >= T.connected) { s.conn = 'connected'; s.msg = 'Connected to: Workstation-PC'; }
+  // device sheet
+  if (t >= T.up && t < T.down + 0.32) {
+    const vis = t < T.down ? easeOut((t - T.up) / 0.32) : 1 - easeInOut((t - T.down) / 0.3);
+    const scanning = t >= T.scan && t < T.down;
+    const sh = { type: 'devices', vis, paired: [MAC], nearby: t >= T.found ? [WS] : [], scanning, scanRot: scanning ? (t - T.scan) * 360 : 0 };
+    s.sheet = sh;
+  }
+  if (t >= T.dlg && t < T.dlgOut + 0.2) s.dialog = pairDialog(t < T.dlgOut ? easeOut((t - T.dlg) / 0.22) : 1 - clamp((t - T.dlgOut) / 0.18));
+  return s;
+}
+window.frame = t => stage(t, T.end, state, tt => tapLayer(tt, [[T.tapSel, '#primary'], [T.tapScan, '#scan'], [T.tapRow, '#near0'], [T.tapPair, '#dpair']]));
+</script></body></html>

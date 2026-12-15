@@ -278,11 +278,13 @@ object PayloadParser {
     private fun parseInternal(
         script: String,
         layout: KeyboardLayout,
-        depth: Int
+        depth: Int,
+        initialDefaultDelay: Long = 0L,
+        initialStringDelay: Long = 0L
     ): List<Action> {
         val actions = mutableListOf<Action>()
-        var defaultDelay = 0L
-        var stringDelay = 0L
+        var defaultDelay = initialDefaultDelay
+        var stringDelay = initialStringDelay
         var inRemBlock = false
         var lastLineActions: List<Action> = emptyList()
         val map = charMap(layout)
@@ -298,8 +300,8 @@ object PayloadParser {
 
             val firstWhitespace = line.indexOfAny(charArrayOf(' ', '\t'))
             val command = (if (firstWhitespace == -1) line.trim() else line.substring(0, firstWhitespace)).uppercase()
-            // Preserve trailing spaces in STRING/STRINGLN arguments.
-            val arg = if (firstWhitespace == -1) "" else line.substring(firstWhitespace + 1).trimStart()
+            // Preserve both leading and trailing spaces after the single separator.
+            val arg = if (firstWhitespace == -1) "" else line.substring(firstWhitespace + 1)
 
             if (command == "REM_BLOCK") {
                 inRemBlock = true
@@ -335,19 +337,24 @@ object PayloadParser {
                     }
                 }
                 "REPEAT" -> {
-                    val match = Regex("^(\\d+)(?:\\s+(.*))?$").matchEntire(arg.trim())
+                    val repeatArg = arg.trimStart()
+                    val match = Regex("^(\\d+)(?:[ \\t]+(.*))?$").matchEntire(repeatArg)
                     if (match != null) {
-                        val count = match.groupValues[1].toIntOrNull()?.coerceIn(1, MAX_REPEAT) ?: 1
-                        val rest = match.groupValues[2].trim()
-                        val source = when {
-                            rest.isNotEmpty() && depth < 6 -> parseInternal(rest, layout, depth + 1)
-                            rest.isEmpty() -> lastLineActions
-                            else -> emptyList()
-                        }
-                        if (source.isNotEmpty()) {
-                            val maxCount = (MAX_ACTIONS / source.size).coerceAtLeast(0)
-                            repeat(count.coerceAtMost(maxCount)) {
-                                lineActions.addAll(source)
+                        val rawCount = match.groupValues[1].toLongOrNull() ?: 0L
+                        if (rawCount >= 1L) {
+                            val count = rawCount.coerceAtMost(MAX_REPEAT.toLong()).toInt()
+                            val rest = match.groupValues[2]
+                            val source = when {
+                                rest.isNotEmpty() && depth < 6 ->
+                                    parseInternal(rest, layout, depth + 1, defaultDelay, stringDelay)
+                                rest.isEmpty() -> lastLineActions
+                                else -> emptyList()
+                            }
+                            if (source.isNotEmpty()) {
+                                val maxCount = (MAX_ACTIONS / source.size).coerceAtLeast(0)
+                                repeat(count.coerceAtMost(maxCount)) {
+                                    lineActions.addAll(source)
+                                }
                             }
                         }
                     }
@@ -360,8 +367,9 @@ object PayloadParser {
             }
 
             // Apply default delay after every non-DELAY/non-STRING line that emitted actions.
+            // REPEAT already carries the delays from the commands it repeats.
             if (defaultDelay > 0 && !isStringCommand &&
-                command !in setOf("DELAY", "DEFAULTDELAY", "DEFAULT_DELAY", "STRING_DELAY") &&
+                command !in setOf("DELAY", "DEFAULTDELAY", "DEFAULT_DELAY", "STRING_DELAY", "REPEAT") &&
                 lineActions.isNotEmpty()
             ) {
                 lineActions.add(Action.Delay(defaultDelay))
@@ -373,7 +381,9 @@ object PayloadParser {
                 actions.addAll(lineActions.take((MAX_ACTIONS - actions.size).coerceAtLeast(0)))
                 break
             }
-            lastLineActions = lineActions.toList()
+            if (lineActions.isNotEmpty() && command != "REPEAT") {
+                lastLineActions = lineActions.toList()
+            }
         }
 
         return actions
@@ -385,7 +395,9 @@ object PayloadParser {
     }
 
     private fun parseKeycodeArgument(arg: String): Pair<Byte, Byte>? {
-        val token = arg.trim().split(Regex("\\s+")).firstOrNull { it.isNotEmpty() } ?: return null
+        val tokens = arg.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (tokens.size != 1) return null
+        val token = tokens[0]
         val value = try {
             when {
                 token.startsWith("0x", ignoreCase = true) -> token.substring(2).toIntOrNull(16)
@@ -397,22 +409,31 @@ object PayloadParser {
         if (value < 0 || value > 0xFFFF) return null
         val modifier = ((value ushr 8) and 0xFF).toByte()
         val keycode = (value and 0xFF).toByte()
+        if ((keycode.toInt() and 0xFF) > 0x73) return null
         if (modifier == 0.toByte() && keycode == 0.toByte()) return null
         return Pair(modifier, keycode)
     }
 
     /**
      * Validate a script for the editor: flags unknown commands, bad timing
-     * values, invalid explicit HID codes, and characters the active layout
-     * cannot type.
+     * values, invalid explicit HID codes, unclosed comment blocks, REPEAT
+     * problems, and characters the active layout cannot type.
      */
     fun validate(
         script: String,
         layout: KeyboardLayout = KeyboardLayout.SWEDISH
+    ): List<ScriptIssue> = validateInternal(script, layout, depth = 0)
+
+    private fun validateInternal(
+        script: String,
+        layout: KeyboardLayout,
+        depth: Int
     ): List<ScriptIssue> {
         val issues = mutableListOf<ScriptIssue>()
         val map = charMap(layout)
         var inRemBlock = false
+        var remBlockStartLine = 1
+        var hasPreviousCommand = false
 
         for ((index, rawLine) in script.lines().withIndex()) {
             val lineNo = index + 1
@@ -426,13 +447,19 @@ object PayloadParser {
 
             val firstWhitespace = line.indexOfAny(charArrayOf(' ', '\t'))
             val command = (if (firstWhitespace == -1) line.trim() else line.substring(0, firstWhitespace)).uppercase()
-            val arg = if (firstWhitespace == -1) "" else line.substring(firstWhitespace + 1).trimStart()
+            val arg = if (firstWhitespace == -1) "" else line.substring(firstWhitespace + 1)
 
             when (command) {
-                "REM_BLOCK" -> inRemBlock = true
+                "REM_BLOCK" -> {
+                    inRemBlock = true
+                    remBlockStartLine = lineNo
+                }
                 "DEFAULTDELAY", "DEFAULT_DELAY", "STRING_DELAY", "DELAY" -> {
-                    if (arg.trim().toLongOrNull() == null) {
-                        issues.add(ScriptIssue(lineNo, "$command expects milliseconds"))
+                    val ms = arg.trim().toLongOrNull()
+                    if (ms == null || ms < 0) {
+                        issues.add(ScriptIssue(lineNo, "$command expects a non-negative number of milliseconds"))
+                    } else if (command == "DELAY") {
+                        hasPreviousCommand = true
                     }
                 }
                 "STRING", "STRINGLN" -> {
@@ -445,23 +472,52 @@ object PayloadParser {
                             )
                         )
                     }
+                    hasPreviousCommand = true
                 }
                 "KEYCODE", "INJECT" -> {
                     if (parseKeycodeArgument(arg) == null) {
-                        issues.add(ScriptIssue(lineNo, "$command expects a HID code like 0x04 or 0x0204"))
+                        issues.add(ScriptIssue(lineNo, "$command expects one HID code like 0x04 or 0x0204 (max key 0x73)"))
+                    } else {
+                        hasPreviousCommand = true
                     }
                 }
                 "REPEAT" -> {
-                    if (!Regex("^\\d+(?:\\s+.*)?$").matches(arg.trim())) {
-                        issues.add(ScriptIssue(lineNo, "REPEAT expects a count and optional command"))
+                    val repeatArg = arg.trimStart()
+                    val match = Regex("^(\\d+)(?:[ \\t]+(.*))?$").matchEntire(repeatArg)
+                    if (match == null) {
+                        issues.add(ScriptIssue(lineNo, "REPEAT expects a positive count and optional command"))
+                    } else {
+                        val count = match.groupValues[1].toLongOrNull() ?: 0L
+                        val rest = match.groupValues[2]
+                        if (count < 1L) {
+                            issues.add(ScriptIssue(lineNo, "REPEAT count must be at least 1"))
+                        } else if (rest.isEmpty()) {
+                            if (!hasPreviousCommand) {
+                                issues.add(ScriptIssue(lineNo, "REPEAT has no previous command to repeat"))
+                            }
+                        } else if (depth < 6) {
+                            val inlineIssues = validateInternal(rest, layout, depth + 1)
+                            if (inlineIssues.isEmpty()) {
+                                hasPreviousCommand = true
+                            } else {
+                                inlineIssues.forEach { issues.add(ScriptIssue(lineNo, "REPEAT: ${it.message}")) }
+                            }
+                        } else {
+                            issues.add(ScriptIssue(lineNo, "REPEAT nesting is too deep"))
+                        }
                     }
                 }
                 else -> {
                     if (parseKeyCombo(line, map).isEmpty()) {
                         issues.add(ScriptIssue(lineNo, "Unknown command or key: $command"))
+                    } else {
+                        hasPreviousCommand = true
                     }
                 }
             }
+        }
+        if (inRemBlock) {
+            issues.add(ScriptIssue(remBlockStartLine, "REM_BLOCK is missing END_REM"))
         }
         return issues
     }
@@ -597,20 +653,31 @@ object PayloadParser {
         val lines = normalized.split("\n")
         val scriptCommands = setOf(
             "STRING", "STRINGLN", "DELAY", "DEFAULTDELAY", "DEFAULT_DELAY",
-            "STRING_DELAY", "REM", "REM_BLOCK", "KEYCODE", "INJECT"
+            "STRING_DELAY", "REM", "REM_BLOCK", "END_REM", "KEYCODE", "INJECT"
         )
 
         fun looksLikeScriptLine(line: String): Boolean {
             val trimmed = line.trim()
             if (trimmed.isEmpty()) return false
             if (trimmed.startsWith("//")) return true
-            val firstToken = trimmed.substringBefore(' ').substringBefore('\t').uppercase()
+            val tokens = trimmed.split(Regex("\\s+"))
+            val firstToken = tokens.first().uppercase()
             if (firstToken in scriptCommands) return true
-            return parseKeyCombo(trimmed, SWEDISH_CHAR_MAP).isNotEmpty()
+            if (firstToken == "REPEAT" && Regex("^\\d+(\\s+.*)?$").matches(trimmed.substringAfter(' ').trim())) {
+                return true
+            }
+            // Don't treat a bare single character line ("I", "a", "1") as a script combo;
+            // require an actual special key or a multi-token/dashed combo.
+            val isSpecialKeyLine = tokens.size == 1 && specialKey(tokens[0]) != null
+            val hasStructure = tokens.size > 1 || tokens.any { it.length > 1 && it.contains('-') }
+            return isSpecialKeyLine || (hasStructure && parseKeyCombo(trimmed, SWEDISH_CHAR_MAP).isNotEmpty())
         }
 
-        // If it already contains script commands, don't double convert it!
-        if (lines.any { looksLikeScriptLine(it) }) return raw
+        // Only treat the whole input as an existing script when every non-blank
+        // line looks like a script line. A single prose line starting with a
+        // command word should not prevent the rest from being converted.
+        val nonBlankLines = lines.filter { it.isNotBlank() }
+        if (nonBlankLines.isNotEmpty() && nonBlankLines.all { looksLikeScriptLine(it) }) return raw
 
         val commands = mutableListOf<String>()
         for ((i, line) in lines.withIndex()) {

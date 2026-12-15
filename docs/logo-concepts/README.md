@@ -67,3 +67,11 @@ The variants deliberately stop short of the Bluetooth logo itself: there is no s
 - **Themed (monochrome) icon:** use the mono variant geometry. Horizon and Bill B rely on masks for their gaps. When converting to `VectorDrawable`, flatten each mask into explicit cut-out paths (a boolean subtract in any vector editor), because `VectorDrawable` has no mask support.
 - **IDs:** each standalone SVG uses unique mask and clip IDs (`*f1` … `*f5`), so the files can be inlined together on one page.
 - **Regenerating:** the preview inlines the same geometry recoloured per variant, so any change to an SVG must be mirrored in `preview.html`.
+
+## Chosen mark: 5a Rune Duck
+
+[`logo-5a.svg`](logo-5a.svg) is the BlueDucky mark and the source of truth; `docs/assets/icon.svg` is an identical copy. Everything else derives from it:
+
+- **Adaptive icon:** `res/drawable/ic_launcher_foreground.xml` holds the 5a rune flattened to filled paths (bill gap cut out), inset 4% so every tip clears the 66 dp safe circle. `ic_launcher_monochrome.xml` is the same geometry in white; the background is flat ink `#0C0E11`.
+- **In-app header:** `DuckMark` draws the launcher foreground.
+- **Legacy mipmaps and `docs/assets/icon.png`:** rendered from 5a by `docs/assets/generators/icons.js`.

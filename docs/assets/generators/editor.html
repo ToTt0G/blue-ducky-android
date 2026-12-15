@@ -1,0 +1,48 @@
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="kit.css"><script src="kit.js"></script>
+<style>body{width:460px;height:760px;position:relative;overflow:hidden;background:#08090B}</style></head><body>
+<script src="portrait.js"></script>
+<script>
+const START = 'REM Welcome to BlueDucky\nDELAY 400\nSTRING Hello from BlueDucky!\nENTER';
+const TPL = 'GUI r\nDELAY 300\nSTRINGLN notepad\nDELAY 500\nSTRINGLN Hello from BlueDucky!';
+const ADD1 = '\nSTRING ÅÄÖ', ADD2 = '\nREPEAT 3 ENTER';
+const SAVED = [{ name: 'Daily Standup', script: 'GUI r\nDELAY 300\nSTRINGLN https://meet.example.com/standup\nENTER' }];
+const C1 = 0.085, C2 = 0.065;
+const T = { tapLib: 0.9, up: 1.05, drag0: 2.0, drag1: 2.5, tapTpl: 3.7, down: 3.8, type1: 4.35 };
+T.type2 = T.type1 + [...ADD1].length * C1 + 0.15;
+T.typed = T.type2 + [...ADD2].length * C2;
+T.tapGear = T.typed + 0.45; T.optUp = T.tapGear + 0.12;
+T.tapSE = T.optUp + 0.85; T.se = T.tapSE + 0.08;
+T.slide0 = T.se + 0.55; T.slide1 = T.slide0 + 0.9;
+T.tapScrim = T.slide1 + 0.5; T.optDown = T.tapScrim + 0.1;
+T.end = T.optDown + 1.7; window.DURATION = T.end + 0.4;
+
+function typedPart(str, t0, cps, t) { const a = [...str]; return t < t0 ? '' : a.slice(0, Math.min(a.length, Math.floor((t - t0) / cps) + 1)).join(''); }
+function state(t) {
+  const s = { H: PH, conn: 'connected', msg: 'Connected to: Workstation-PC', layout: 'US', script: START };
+  if (t >= T.down) s.script = TPL + typedPart(ADD1, T.type1, C1, t) + typedPart(ADD2, T.type2, C2, t);
+  if (t >= T.type1 - 0.3 && t < T.optUp) s.caret = [...s.script].length === s.script.length ? s.script.length : s.script.length; // caret at end while editing
+  if (t >= T.se) s.layout = 'SWEDISH';
+  // PayloadParser.validate runs 120 ms after the last edit (produceState + delay(120))
+  const tv = t - 0.12; s.validateScript = tv < T.down ? START : TPL + typedPart(ADD1, T.type1, C1, tv) + typedPart(ADD2, T.type2, C2, tv);
+  if (t >= T.se && t < T.se + 0.12) s.layout = 'US';
+  // library sheet
+  if (t >= T.up && t < T.down + 0.32) {
+    const half = PH * 0.5, full = PH - 36;
+    const cap = t < T.drag0 ? half : lerp(half, full, easeInOut((t - T.drag0) / (T.drag1 - T.drag0)));
+    const vis = t < T.down ? easeOut((t - T.up) / 0.32) : 1 - easeInOut((t - T.down) / 0.3);
+    s.sheet = { type: 'library', vis, cap, saved: SAVED, scrollK: easeInOut((t - T.drag1 - 0.1) / 0.45) };
+  }
+  // options sheet
+  if (t >= T.optUp && t < T.optDown + 0.32) {
+    const vis = t < T.optDown ? easeOut((t - T.optUp) / 0.32) : 1 - easeInOut((t - T.optDown) / 0.3);
+    const k = easeInOut((t - T.slide0) / (T.slide1 - T.slide0));
+    s.sheet = { type: 'options', vis, layout: s.layout, delay: Math.round(lerp(15, 30, k)) };
+  }
+  return s;
+}
+const drags = [
+  [T.drag0, T.drag1 + 0.55, k => ({ x: 200, y: lerp(PH * 0.5 + 16, 40, easeInOut(k)) })],
+  [T.slide0, T.slide1, k => { const c = centerOf(scr, '#thumb'); return c ? { x: c.x, y: c.y } : { x: 30, y: 500 }; }],
+];
+window.frame = t => stage(t, T.end, state, tt => tapLayer(tt, [[T.tapLib, '#tlib'], [T.tapTpl, '#tpl1'], [T.tapGear, '#gear'], [T.tapSE, '#segSE'], [T.tapScrim, { x: 200, y: 150 }]], drags));
+</script></body></html>
