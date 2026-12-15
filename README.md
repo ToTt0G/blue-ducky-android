@@ -4,7 +4,7 @@
 
 # BlueDucky
 
-**Turn any stock Android phone into a wireless Bluetooth HID keyboard — NO ROOT REQUIRED.**
+**Wireless Bluetooth DuckyScript injector — turn any stock Android phone into a HID keyboard. NO ROOT REQUIRED.**
 
 [![NO ROOT REQUIRED](https://img.shields.io/badge/NO_ROOT_REQUIRED-stock_Android_9%2B-59E39A?style=for-the-badge&labelColor=0C0E11)](https://developer.android.com/reference/android/bluetooth/BluetoothHidDevice)
 [![Release](https://img.shields.io/github/v/release/ToTt0G/blue-ducky-android?style=for-the-badge&label=Release&color=FFC24B&labelColor=0C0E11)](https://github.com/ToTt0G/blue-ducky-android/releases)
@@ -16,24 +16,24 @@
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-5BB8FF?logo=jetpackcompose&logoColor=0C0E11)](https://developer.android.com/compose)
 [![GitHub Stars](https://img.shields.io/github/stars/ToTt0G/blue-ducky-android?style=flat&logo=github&label=Star&color=FFC24B)](https://github.com/ToTt0G/blue-ducky-android)
 
-[Download APK](#quick-start--download) · [Walkthrough](#walkthrough) · [Features](#features) · [How It Works](#how-it-works) · [Script Syntax](#supported-script-commands) · [FAQ](#faq--troubleshooting)
+[Download APK](#quick-start--download) · [Walkthrough](#walkthrough) · [Features](#features) · [How It Works](#how-it-works) · [DuckyScript Syntax](#supported-duckyscript-commands) · [FAQ](#faq--troubleshooting)
 
 </div>
 
 ![BlueDucky hero banner showing the Rune Duck logo, NO ROOT Android 9+ badges, and a dark v2.0.0 phone UI in Connected state sending wireless Bluetooth HID keystrokes to a desktop computer](docs/assets/banner.png)
 
-*Stock Android 9+ → standard Bluetooth HID keyboard. No root, no USB dongle, no host software.*
+*Stock Android 9+ → wireless Bluetooth DuckyScript injector and HID keyboard. No root, no USB dongle, no host software.*
 
 > [!IMPORTANT]
-> **NO ROOT REQUIRED.** BlueDucky runs on stock, unrooted Android 9+ phones using Android's standard `BluetoothHidDevice` API — **no root, no Magisk, no custom ROM or kernel, no USB dongle, and no companion app on the target computer.**
+> **NO ROOT REQUIRED.** BlueDucky is a wireless Bluetooth DuckyScript injector that runs on stock, unrooted Android 9+ phones using Android's standard `BluetoothHidDevice` API — **no root, no Magisk, no custom ROM or kernel, no USB dongle, and no companion app on the target computer.**
 
-**BlueDucky** is an MIT-licensed Android Bluetooth HID keyboard and wireless typing automation app built with Kotlin and Jetpack Compose. Pair your unrooted Android 9+ (API 28+) phone with a Windows, macOS, or Linux host and execute text-based HID automation scripts for repetitive typing, desktop workflows, lab demos, or authorized security testing — completely wire-free.
+**BlueDucky** is an MIT-licensed Android **wireless Bluetooth DuckyScript injector**, Bluetooth HID keyboard, and keystroke injection app built with Kotlin and Jetpack Compose. Pair your unrooted Android 9+ (API 28+) phone with a Windows, macOS, or Linux host and run DuckyScript payloads for wireless keystroke injection, typing automation, desktop workflows, lab demos, or authorized security testing — completely wire-free.
 
 ## Walkthrough
 
 ![End-to-end BlueDucky v2.0.0 walkthrough showing Bluetooth HID connection turning emerald Connected, tapping amber Run script, live desktop typing, and Pause/Resume controls](docs/assets/demo.gif)
 
-*Wireless end-to-end flow: pair over Bluetooth HID, tap Run script, and type straight into Windows, macOS, or Linux with live Pause/Stop controls.*
+*Wireless end-to-end flow: pair over Bluetooth HID, tap Run script to fire a DuckyScript payload, and type straight into Windows, macOS, or Linux with live Pause/Stop controls.*
 
 | Pairing & Connection Lifecycle | Library, Validation & Layout Tuning |
 | :---: | :---: |
@@ -56,10 +56,10 @@ BlueDucky deliberately uses **authenticated Bluetooth HID pairing** on a stock d
 
 ## Features
 
-- **NO ROOT REQUIRED — Wireless Bluetooth HID**: Registers your stock, unrooted Android 9+ phone as a standard Bluetooth keyboard via `BluetoothHidDevice` (`BlueDucky Keyboard`). Works out of the box with Windows, macOS, Linux, and other HID-capable hosts — no root, Magisk, custom kernel, USB dongle, or computer-side software.
+- **NO ROOT REQUIRED — Wireless Bluetooth DuckyScript Injector**: Registers your stock, unrooted Android 9+ phone as a standard Bluetooth HID keyboard via `BluetoothHidDevice` (`BlueDucky Keyboard`) and executes DuckyScript payloads over Bluetooth. Works out of the box with Windows, macOS, Linux, and other HID-capable hosts — no root, Magisk, custom kernel, USB dongle, or computer-side software.
 - **Hardened Connection State Machine**: Explicit `Connecting` state, user-facing **Disconnect** and **Reconnect** (remembering your last connected host), clean disconnect-before-switch when changing hosts, pairing with a short grace delay before connecting, ACL auto-upgrade scoped only to the remembered host, Bluetooth off/on recovery, and host-removed / `KEY_MISSING` re-pair prompts.
-- **Script Library, Live Validation & Templates**: Syntax-highlighted monospace Compose editor with live line/character count and inline red validation (unknown commands, bad timings, unsupported layout characters). Open the **Library** sheet to save, load, and delete reusable scripts, pick starter templates (**Hello world**, **Open Notepad**, **Spotlight**, **Terminal greeting**), or check the built-in **Quick Reference** — plus SAF `.txt` import/export and one-tap plain-text-to-`STRING` conversion.
-- **Expanded Script Engine**: Supports `STRING`/`STRINGLN`, `DELAY`, `DEFAULTDELAY`, `STRING_DELAY`, `REM`/`REM_BLOCK`/`//` comments, `REPEAT` (previous line or inline command), `KEYCODE`/`INJECT` explicit HID codes, dashed and spaced modifier chords, full key aliases (`PAGE_UP`, `DOWN_ARROW`, `BKSP`, `PRTSCN`, `F1`–`F24`, `NUMPAD0`–`9`, `KP*`), and Swedish dead-key handling.
+- **Payload Library, Live Validation & Templates**: Syntax-highlighted monospace Compose DuckyScript editor with live line/character count and inline red validation (unknown commands, bad timings, unsupported layout characters). Open the **Library** sheet to save, load, and delete reusable DuckyScript payloads, pick starter templates (**Hello world**, **Open Notepad**, **Spotlight**, **Terminal greeting**), or check the built-in **Quick Reference** — plus SAF `.txt` import/export and one-tap plain-text-to-`STRING` conversion.
+- **Expanded DuckyScript Engine**: Supports `STRING`/`STRINGLN`, `DELAY`, `DEFAULTDELAY`, `STRING_DELAY`, `REM`/`REM_BLOCK`/`//` comments, `REPEAT` (previous line or inline command), `KEYCODE`/`INJECT` explicit HID codes, dashed and spaced modifier chords, full key aliases (`PAGE_UP`, `DOWN_ARROW`, `BKSP`, `PRTSCN`, `F1`–`F24`, `NUMPAD0`–`9`, `KP*`), and Swedish dead-key handling.
 - **Safe Suspendable Playback**: Amber **Run script** transport bar with **Pause**, **Resume**, **Stop**, and an indeterminate progress indicator. Report/key-up retries, screen-awake during playback, automatic stop if the link drops (even while paused), and an all-zero HID release report in `finally` prevent stuck keys.
 - **Swedish (ISO-SE) & US (ANSI-US) Layouts + Speed Pacing**: Open **Options** to match the host keyboard layout (including Nordic `Å`, `Ä`, `Ö` and AltGr symbols) and tune inter-key delay (`0–250 ms / key`). Swedish dead keys (`´`, `` ` ``, `¨`, `^`, `~`) emit a trailing space for PC layouts; scripts, layout, and speed persist locally.
 - **Minimal Permissions**: On Android 12+, enabling and connecting asks only for `BLUETOOTH_CONNECT`, and scanning adds `BLUETOOTH_SCAN` (`neverForLocation`) — no Location permission and no `BLUETOOTH_ADVERTISE`. On Android 9–11, Location is requested only while scanning and is never needed to register or connect to a paired host.
@@ -69,7 +69,7 @@ BlueDucky deliberately uses **authenticated Bluetooth HID pairing** on a stock d
 
 ### Option 1: Install a Prebuilt Signed Release APK
 
-1. **No root needed:** BlueDucky runs on any stock, unrooted Android 9+ phone with Bluetooth.
+1. **No root needed:** BlueDucky is a wireless Bluetooth DuckyScript injector that runs on any stock, unrooted Android 9+ phone with Bluetooth.
 2. Download `app-release.apk` (and optional `app-release.apk.sha256` checksum) from [GitHub Releases](https://github.com/ToTt0G/blue-ducky-android/releases). Signed, R8-minified releases are published automatically by CI on `v*` tags after tests and Android Lint pass. Push/PR debug builds are also available as `BlueDucky-debug` artifacts in [GitHub Actions](https://github.com/ToTt0G/blue-ducky-android/actions/workflows/build.yml).
 3. Transfer the APK to your Android 9+ device, allow *Install unknown apps* if prompted, and install.
 
@@ -97,7 +97,7 @@ cd blue-ducky-android
 
 ![BlueDucky 4-stage architecture diagram from Jetpack Compose UI and Library through PayloadParser and 8-byte USB HID reports (02 00 0B 00 00 00 00 00) over Android BluetoothHidDevice API 28+ to Windows, macOS, and Linux hosts](docs/assets/architecture.svg)
 
-*From Jetpack Compose script to standard 8-byte USB HID keyboard reports over Android's BluetoothHidDevice API — zero root, zero host drivers.*
+*From Jetpack Compose DuckyScript editor to standard 8-byte USB HID keyboard reports over Android's BluetoothHidDevice API — zero root, zero host drivers.*
 
 1. **Compose UI & Library (`MainActivity.kt`, `ui/`)**: Edge-to-edge dark Compose interface (`BlueDuckyHome.kt`, `BlueDuckySheets.kt`, `ScriptHighlight.kt`) with syntax highlighting, live validation, **Library** sheet (saved scripts, starter templates, quick reference), SAF `.txt` import/export, **Options** sheet, and **Target device** picker.
 2. **Parser & Layout Maps (`PayloadParser.kt`)**: Parses scripts into ordered `Action` items (`KeyPress`, `Delay`) and maps characters to `(modifierMask, hidKeycode)` pairs for **Swedish (ISO-SE)** or **US (ANSI-US)**, verified by JVM unit tests in `PayloadParserTest.kt`.
@@ -129,9 +129,9 @@ Desktop operating systems inspect Bluetooth SDP descriptors during initial pairi
 - Pick **Swedish** (ISO-SE) or **US English** (ANSI-US) to match the host's active keyboard layout.
 - Adjust **Typing speed** (`0–250 ms / key`, default `15 ms`) between **Fast** and **Reliable**.
 
-### 3. Write & Run a Script
+### 3. Write & Run a DuckyScript Payload
 
-Focus a target window on your computer, write a script or pick one from the **Library** toolbar button, and tap **Run script**:
+Focus a target window on your computer, write a DuckyScript payload or pick one from the **Library** toolbar button, and tap **Run script**:
 
 ```text
 REM Open Notepad on Windows and type a greeting
@@ -146,7 +146,7 @@ STRINGLN Hello from BlueDucky over Bluetooth HID!
 
 Tap **Pause**, **Resume**, or **Stop** at any time while running.
 
-## Supported Script Commands
+## Supported DuckyScript Commands
 
 Commands, comments, modifiers, and special key names are case-insensitive. `STRING` and `STRINGLN` preserve exact character casing and whitespace.
 

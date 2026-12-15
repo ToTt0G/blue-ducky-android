@@ -1,8 +1,8 @@
 # BlueDucky
 
-> **NO ROOT REQUIRED** — Turn any stock Android 9+ phone into a wireless Bluetooth HID keyboard and typing automation tool using Kotlin, Jetpack Compose, and Android's standard `BluetoothHidDevice` API (API 28+).
+> **NO ROOT REQUIRED** — wireless Bluetooth DuckyScript injector and HID keyboard for stock Android 9+ built with Kotlin, Jetpack Compose, and Android's standard `BluetoothHidDevice` API (API 28+).
 
-BlueDucky turns a stock, **unrooted** Android 9+ smartphone into a standard wireless Bluetooth keyboard (SDP name `BlueDucky Keyboard`, standard 8-byte HID keyboard descriptor with Report ID `0x01` and 5-bit LED output report) and executes text-based HID automation scripts against Windows, macOS, Linux, or other Bluetooth HID-capable hosts — **no root, no Magisk, no custom kernel/ROM, no USB dongle, and no computer-side companion app.**
+BlueDucky is a **wireless Bluetooth DuckyScript injector** that turns a stock, **unrooted** Android 9+ smartphone into a standard wireless Bluetooth HID keyboard (SDP name `BlueDucky Keyboard`, standard 8-byte HID keyboard descriptor with Report ID `0x01` and 5-bit LED output report) and executes DuckyScript payloads for wireless keystroke injection against Windows, macOS, Linux, or other Bluetooth HID-capable hosts — **no root, no Magisk, no custom kernel/ROM, no USB dongle, and no computer-side companion app.**
 
 ## Key Facts
 
