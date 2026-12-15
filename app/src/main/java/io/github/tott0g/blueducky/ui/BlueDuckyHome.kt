@@ -1,4 +1,4 @@
-package com.example.blueducky.ui
+package io.github.tott0g.blueducky.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,8 +57,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.blueducky.KeyboardLayout
-import com.example.blueducky.PayloadParser
+import io.github.tott0g.blueducky.KeyboardLayout
+import io.github.tott0g.blueducky.PayloadParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext

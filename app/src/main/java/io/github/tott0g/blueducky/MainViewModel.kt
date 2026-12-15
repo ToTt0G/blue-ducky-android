@@ -1,11 +1,11 @@
-package com.example.blueducky
+package io.github.tott0g.blueducky
 
 import android.app.Application
 import android.bluetooth.BluetoothDevice
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.blueducky.ui.SavedScript
+import io.github.tott0g.blueducky.ui.SavedScript
 import java.io.File
 import java.util.UUID
 import org.json.JSONArray

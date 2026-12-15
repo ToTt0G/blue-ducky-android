@@ -1,4 +1,4 @@
-package com.example.blueducky
+package io.github.tott0g.blueducky
 
 import android.Manifest
 import android.annotation.SuppressLint

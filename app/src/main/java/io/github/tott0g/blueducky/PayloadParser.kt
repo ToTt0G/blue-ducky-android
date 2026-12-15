@@ -1,4 +1,4 @@
-package com.example.blueducky
+package io.github.tott0g.blueducky
 
 /**
  * Target keyboard layout used when translating characters into HID key codes.

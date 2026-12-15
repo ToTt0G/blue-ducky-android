@@ -1,4 +1,4 @@
-package com.example.blueducky
+package io.github.tott0g.blueducky
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals

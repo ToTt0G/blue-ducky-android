@@ -101,6 +101,12 @@ jobs:
             exit 1
           fi
           VERSION_CODE=$((10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH))
+          GRADLE_VERSION_NAME="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)"/\1/p' app/build.gradle.kts | head -n 1)"
+          GRADLE_VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*([0-9]+)/\1/p' app/build.gradle.kts | head -n 1)"
+          if [ "$GRADLE_VERSION_NAME" != "$VERSION" ] || [ "$GRADLE_VERSION_CODE" != "$VERSION_CODE" ]; then
+            echo "app/build.gradle.kts version ($GRADLE_VERSION_NAME / $GRADLE_VERSION_CODE) must match tag v$VERSION ($VERSION_CODE) for F-Droid reproducible builds." >&2
+            exit 1
+          fi
           git fetch --quiet origin main
           if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
             echo "Release tags must point to a commit on main." >&2
@@ -126,10 +132,7 @@ jobs:
           done
           [ "$missing" -eq 0 ]
           printf '%s' "$BLUEDUCKY_RELEASE_KEYSTORE_BASE64" | base64 -d > "$BLUEDUCKY_RELEASE_STORE_FILE"
-          ./gradlew assembleRelease \
-            -PversionName=${{ steps.version.outputs.version }} \
-            -PversionCode=${{ steps.version.outputs.versionCode }} \
-            --stacktrace
+          ./gradlew assembleRelease --stacktrace
 
       - name: Verify release APK signature
         env:

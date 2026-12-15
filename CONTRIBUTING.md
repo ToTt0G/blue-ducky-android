@@ -18,15 +18,15 @@ Thanks for taking the time to improve BlueDucky. Bug fixes, keyboard layouts, pa
 
 - **Pushes to `main` and pull requests** run `./gradlew testDebugUnitTest lintDebug assembleDebug` and upload a `BlueDucky-debug` APK artifact.
 - **Release builds (`./gradlew assembleRelease`)** are minified with R8 (`isMinifyEnabled = true`, `isShrinkResources = true`) and signed in CI using repository secrets: `BLUEDUCKY_RELEASE_KEYSTORE_BASE64`, `BLUEDUCKY_RELEASE_STORE_PASSWORD`, `BLUEDUCKY_RELEASE_KEY_ALIAS`, `BLUEDUCKY_RELEASE_KEY_PASSWORD`, and `BLUEDUCKY_RELEASE_CERT_SHA256`. Without those environment variables, a local release build is unsigned.
-- **Tag releases:** CI publishes a signed GitHub Release (minified `app-release.apk`, `app-release.apk.sha256`, and generated release notes) whenever a `vMAJOR.MINOR.PATCH` tag is pushed (e.g. `git tag v2.0.0 && git push origin v2.0.0`) after tests and lint pass.
+- **Tag releases:** Bump `versionName` and `versionCode` in `app/build.gradle.kts` (plus a changelog under `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`) on `main` before tagging. CI verifies the tag matches `app/build.gradle.kts` and publishes a signed GitHub Release (minified `app-release.apk`, `app-release.apk.sha256`, and generated release notes) whenever a `vMAJOR.MINOR.PATCH` tag is pushed (e.g. `git tag v2.1.0 && git push origin v2.1.0`) after tests and lint pass.
 
 ## Project layout
 
-- `app/src/main/java/com/example/blueducky/MainActivity.kt` — edge-to-edge host, runtime permissions, and SAF `.txt` flows
-- `app/src/main/java/com/example/blueducky/MainViewModel.kt` — playback state machine, retries, persisted settings, and saved Script Library
-- `app/src/main/java/com/example/blueducky/BluetoothHidManager.kt` — `BluetoothHidDevice` profile, scanning, pairing, state machine, and 8-byte HID report delivery
-- `app/src/main/java/com/example/blueducky/PayloadParser.kt` — script parser, inline validator, keyboard layouts, and HID report encoding
-- `app/src/main/java/com/example/blueducky/ui/` — dark Material 3 theme, syntax highlighting, home screen, bottom sheets (`Target device`, `Options`, `Library`), and custom vector glyphs
+- `app/src/main/java/io/github/tott0g/blueducky/MainActivity.kt` — edge-to-edge host, runtime permissions, and SAF `.txt` flows
+- `app/src/main/java/io/github/tott0g/blueducky/MainViewModel.kt` — playback state machine, retries, persisted settings, and saved Script Library
+- `app/src/main/java/io/github/tott0g/blueducky/BluetoothHidManager.kt` — `BluetoothHidDevice` profile, scanning, pairing, state machine, and 8-byte HID report delivery
+- `app/src/main/java/io/github/tott0g/blueducky/PayloadParser.kt` — script parser, inline validator, keyboard layouts, and HID report encoding
+- `app/src/main/java/io/github/tott0g/blueducky/ui/` — dark Material 3 theme, syntax highlighting, home screen, bottom sheets (`Target device`, `Options`, `Library`), and custom vector glyphs
 - `app/src/test/` — JVM unit tests for the parser, validator, layouts, and HID reports
 
 ## Guidelines

@@ -1,4 +1,4 @@
-package com.example.blueducky
+package io.github.tott0g.blueducky
 
 import android.Manifest
 import android.bluetooth.BluetoothDevice
@@ -30,13 +30,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.example.blueducky.ui.BlueDuckyActions
-import com.example.blueducky.ui.BlueDuckyApp
-import com.example.blueducky.ui.BlueDuckyUiState
-import com.example.blueducky.ui.ConnectionStatus
-import com.example.blueducky.ui.DeviceItem
-import com.example.blueducky.ui.LayoutOption
-import com.example.blueducky.ui.PlaybackStatus
+import io.github.tott0g.blueducky.ui.BlueDuckyActions
+import io.github.tott0g.blueducky.ui.BlueDuckyApp
+import io.github.tott0g.blueducky.ui.BlueDuckyUiState
+import io.github.tott0g.blueducky.ui.ConnectionStatus
+import io.github.tott0g.blueducky.ui.DeviceItem
+import io.github.tott0g.blueducky.ui.LayoutOption
+import io.github.tott0g.blueducky.ui.PlaybackStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

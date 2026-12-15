@@ -1,4 +1,4 @@
-package com.example.blueducky.ui
+package io.github.tott0g.blueducky.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme

@@ -195,7 +195,7 @@ Bluetooth HID keyboards send physical USB HID scan codes rather than Unicode cha
 
 | Field | Details |
 | :--- | :--- |
-| **Project** | BlueDucky (`com.example.blueducky`, v2.0.0 / versionCode `20000`) |
+| **Project** | BlueDucky (`io.github.tott0g.blueducky`, v2.1.0 / versionCode `20100`) |
 | **Platform** | Android 9.0+ (`minSdk 28`, `targetSdk 36`, `compileSdk 37.2`) — physical Bluetooth hardware required |
 | **Root / Hardware** | **NO ROOT REQUIRED** — stock unrooted Android 9+; no Magisk, custom kernel/ROM, USB dongle, or host companion app |
 | **Core API** | Android `BluetoothHidDevice` (standard 8-byte HID keyboard descriptor, Report ID `0x01` + 5-bit LED output report) |
@@ -268,13 +268,14 @@ blue-ducky-android/
 │   ├── media-copy.md                                            # Brand palette, alt text, captions, storyboards, launch copy
 │   ├── assets/                                                  # Banner, Rune Duck 5a icon, walkthrough GIFs & architecture SVG
 │   └── logo-concepts/                                           # Five original logo concepts + chosen Rune Duck variants
+├── fastlane/metadata/android/en-US/                             # F-Droid store listing (descriptions, changelog, graphics, screenshots)
 └── app/src/
     ├── main/
     │   ├── AndroidManifest.xml                                  # Scoped Bluetooth & API ≤30 location permissions
     │   ├── res/
     │   │   ├── drawable/ic_launcher_{background,foreground,monochrome}.xml
     │   │   └── mipmap-anydpi-v26/                               # Adaptive launcher icon & themed monochrome layer
-    │   └── java/com/example/blueducky/
+    │   └── java/io/github/tott0g/blueducky/
     │       ├── MainActivity.kt                                  # Edge-to-edge host, runtime permissions, SAF file picker
     │       ├── MainViewModel.kt                                 # Playback state machine, retries, persisted prefs & library
     │       ├── BluetoothHidManager.kt                           # Guarded BluetoothHidDevice state machine & 8-byte HID reports
@@ -287,7 +288,7 @@ blue-ducky-android/
     │           ├── ScriptHighlight.kt                           # Syntax highlighting VisualTransformation
     │           ├── Theme.kt                                     # Minimal dark Material 3 color tokens (Duck palette)
     │           └── Util.kt                                      # Clickable helper
-    └── test/java/com/example/blueducky/
+    └── test/java/io/github/tott0g/blueducky/
         └── PayloadParserTest.kt                                 # Unit tests for parser, validator, layouts & 8-byte HID reports
 ```
 

@@ -5,22 +5,20 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-val appVersionName = providers.gradleProperty("versionName").orNull ?: "2.0.0"
-val appVersionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: 20000
 val releaseStorePath = providers.environmentVariable("BLUEDUCKY_RELEASE_STORE_FILE").orNull
 
 android {
-    namespace = "com.example.blueducky"
+    namespace = "io.github.tott0g.blueducky"
     compileSdk = 37
     compileSdkMinor = 2
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "com.example.blueducky"
+        applicationId = "io.github.tott0g.blueducky"
         minSdk = 28
         targetSdk = 36
-        versionCode = appVersionCode
-        versionName = appVersionName
+        versionCode = 20100
+        versionName = "2.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -43,6 +41,10 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            vcsInfo {
+                // F-Droid builds without .git; excluding VCS info keeps APKs byte-for-byte reproducible.
+                include = false
+            }
             signingConfigs.findByName("release")?.let { signingConfig = it }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -58,6 +60,12 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    dependenciesInfo {
+        // Keep APKs/AABs free of Google Play's encrypted dependency metadata block for F-Droid reproducible builds.
+        includeInApk = false
+        includeInBundle = false
     }
 
     packaging {

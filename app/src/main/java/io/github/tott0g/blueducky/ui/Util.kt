@@ -1,4 +1,4 @@
-package com.example.blueducky.ui
+package io.github.tott0g.blueducky.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.Modifier

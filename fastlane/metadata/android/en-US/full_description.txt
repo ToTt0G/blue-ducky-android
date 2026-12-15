@@ -1,0 +1,18 @@
+BlueDucky turns a stock, unrooted Android 9+ smartphone into a standard wireless Bluetooth HID keyboard and DuckyScript payload runner. Pair your phone with a Windows, macOS, Linux, or other Bluetooth HID-capable host to run typing automation, desktop workflows, lab demos, or authorized security tests without root access, USB dongles, or host-side companion software.
+
+<b>Features</b>
+<ul>
+<li><b>No root required:</b> Uses Android's standard BluetoothHidDevice API (API 28+) to advertise an 8-byte HID keyboard profile directly over authenticated Bluetooth pairing.</li>
+<li><b>DuckyScript editor &amp; validation:</b> Syntax-highlighted monospace editor with line/character count, inline line-numbered validation for unknown commands or unsupported layout characters, .txt import/export via Storage Access Framework, and one-tap plain-text-to-STRING conversion.</li>
+<li><b>Script Library &amp; templates:</b> Save, load, and delete reusable scripts locally, start from built-in templates, or check the inline Quick Reference.</li>
+<li><b>Expanded DuckyScript support:</b> STRING, STRINGLN, DELAY, DEFAULTDELAY, STRING_DELAY, REM / REM_BLOCK / // comments, REPEAT (previous line or inline), KEYCODE / INJECT explicit HID codes, left/right modifier chords, function keys F1-F24, navigation and numpad keys.</li>
+<li><b>Suspendable playback:</b> Run, Pause, Resume, and Stop controls with progress indicator, key-up retries, screen-awake during playback, automatic stop on disconnect, and guaranteed key release cleanup to avoid stuck keys.</li>
+<li><b>Keyboard layouts &amp; pacing:</b> Switch between Swedish (ISO-SE, including Nordic characters and dead-key handling) and US English (ANSI-US) layouts and tune inter-key delay from 0 to 250 ms/key.</li>
+<li><b>Minimal permissions &amp; offline:</b> Requests no internet permission, includes no trackers or analytics, and on Android 12+ requires only Bluetooth permissions (no Location permission).</li>
+</ul>
+
+<b>Requirements</b>
+A physical Android 9+ device with Bluetooth hardware is required (emulators do not expose Bluetooth HID hardware).
+
+<b>Intended use</b>
+BlueDucky is intended for personal typing automation, education, and authorized testing on devices you own or have explicit permission to test.

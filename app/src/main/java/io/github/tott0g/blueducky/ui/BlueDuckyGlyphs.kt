@@ -1,4 +1,4 @@
-package com.example.blueducky.ui
+package io.github.tott0g.blueducky.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import com.example.blueducky.R
+import io.github.tott0g.blueducky.R
 
 /** Small set of custom Material-style vectors so the app doesn't ship the whole icon pack. */
 object DuckIcons {
